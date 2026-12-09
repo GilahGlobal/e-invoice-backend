@@ -3,6 +3,7 @@ package repositories
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -30,6 +31,8 @@ func (r *BusinessRepository) CreateBusiness(b *entities.Business, db database.Da
 	if err != nil {
 		return err
 	}
+	// Defensive check: ensure default notification preferences exist
+	_, _ = r.CreateDefaultNotificationPreference(db, b.ID)
 	return nil
 }
 
@@ -163,6 +166,27 @@ func (r *BusinessRepository) FindAllBusinesses(db database.DatabaseManager) ([]e
 	return businesses, nil
 }
 
+type BusinessSimpleQueryResult struct {
+	ID          string  `json:"id" gorm:"column:id"`
+	Name        string  `json:"name" gorm:"column:name"`
+	CompanyName string  `json:"company_name" gorm:"column:company_name"`
+	BusinessID  *string `json:"business_id" gorm:"column:business_id"`
+}
+
+func (r *BusinessRepository) GetAllBusinessesSimple(db database.DatabaseManager) ([]BusinessSimpleQueryResult, error) {
+	var businesses []BusinessSimpleQueryResult
+
+	query := db.DB().Model(&entities.Business{}).
+		Select("id, name, company_name, business_id").
+		Where("is_aggregator = ?", false)
+
+	if err := query.Order("COALESCE(NULLIF(company_name, ''), name) ASC").Scan(&businesses).Error; err != nil {
+		return nil, err
+	}
+
+	return businesses, nil
+}
+
 type AdminBusinessQueryResult struct {
 	entities.Business
 	TotalInvoicesUploaded int64
@@ -208,6 +232,14 @@ func (r *BusinessRepository) ListAllBusinesses(db database.DatabaseManager, sear
 	return businesses, total, nil
 }
 
+func (r *BusinessRepository) GetBusinessByID(db database.DatabaseManager, id string) (*entities.Business, error) {
+	var business entities.Business
+	if err := db.DB().Where("id = ?", id).First(&business).Error; err != nil {
+		return nil, err
+	}
+	return &business, nil
+}
+
 func (r *BusinessRepository) FindBusinessByID(db database.DatabaseManager, id string) (*entities.Business, error) {
 	var business entities.Business
 	query := db.DB().Where("id = ? AND acc_status = ?", id, 0)
@@ -228,6 +260,22 @@ func (r *BusinessRepository) GetBusinessByIDForAdmin(db database.DatabaseManager
 	var business entities.Business
 	query := db.DB().Where("id = ? AND acc_status = ?", id, 0)
 	query = db.PreloadEntities(query, &entities.Business{}, "Invoices")
+
+	if err := query.First(&business).Error; err != nil {
+		return nil, err
+	}
+
+	return &business, nil
+}
+
+func (r *BusinessRepository) GetBusinessDetailsByIDForAdmin(db database.DatabaseManager, id string) (*AdminBusinessQueryResult, error) {
+	var business AdminBusinessQueryResult
+	query := db.DB().Table("businesses").
+		Select(`businesses.*, 
+			(SELECT COUNT(*) FROM invoices WHERE invoices.business_id = businesses.id) as total_invoices_uploaded,
+			(SELECT MAX(created_at) FROM invoices WHERE invoices.business_id = businesses.id) as last_invoice_uploaded_at,
+			(SELECT plan FROM subscriptions WHERE subscriptions.business_id = businesses.id AND subscriptions.is_active = true ORDER BY created_at DESC LIMIT 1) as subscribed_plan`).
+		Where("businesses.id = ?", id)
 
 	if err := query.First(&business).Error; err != nil {
 		return nil, err
@@ -267,4 +315,41 @@ func (r *BusinessRepository) GetBusinessAggregatorHistory(db database.DatabaseMa
 	var histories []entities.BusinessAggregatorHistory
 	err := db.DB().Where("business_id = ?", businessID).Order("created_at DESC").Find(&histories).Error
 	return histories, err
+}
+
+// GetNotificationPreference fetches the notification preference for a business.
+// If no preference record exists yet, it creates and returns the default preference.
+func (r *BusinessRepository) GetNotificationPreference(db database.DatabaseManager, businessID string) (*entities.NotificationPreference, error) {
+	var pref entities.NotificationPreference
+	err := db.DB().Where("business_id = ?", businessID).First(&pref).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			defaultPref := entities.DefaultNotificationPreference(businessID)
+			if createErr := db.CreateOneRecord(defaultPref); createErr != nil {
+				return nil, createErr
+			}
+			return defaultPref, nil
+		}
+		return nil, err
+	}
+	return &pref, nil
+}
+
+// UpdateNotificationPreference updates a notification preference record.
+func (r *BusinessRepository) UpdateNotificationPreference(db database.DatabaseManager, pref *entities.NotificationPreference) error {
+	_, err := db.SaveAllFields(pref)
+	return err
+}
+
+// CreateDefaultNotificationPreference creates default notification preferences for a business if one does not exist.
+func (r *BusinessRepository) CreateDefaultNotificationPreference(db database.DatabaseManager, businessID string) (*entities.NotificationPreference, error) {
+	var count int64
+	if err := db.DB().Model(&entities.NotificationPreference{}).Where("business_id = ?", businessID).Count(&count).Error; err == nil && count > 0 {
+		return r.GetNotificationPreference(db, businessID)
+	}
+	defaultPref := entities.DefaultNotificationPreference(businessID)
+	if err := db.CreateOneRecord(defaultPref); err != nil {
+		return nil, err
+	}
+	return defaultPref, nil
 }

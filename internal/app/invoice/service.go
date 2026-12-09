@@ -15,6 +15,7 @@ import (
 	"einvoice-access-point/internal/data/dbinit"
 	"einvoice-access-point/internal/data/entities"
 	"einvoice-access-point/internal/data/repositories"
+	"einvoice-access-point/internal/pkg/cloudinary"
 	"einvoice-access-point/internal/pkg/firs"
 	"einvoice-access-point/internal/pkg/firs_models"
 	"einvoice-access-point/internal/pkg/zoho"
@@ -56,7 +57,21 @@ func (s *Service) BusinessSvc() *business.Service {
 	return s.businessSvc
 }
 
-func (s *Service) GetAllInvoicesByBusinessID(db *gorm.DB, businessID string, page, size int) ([]InvoiceListItem, database.PaginationResponse, error) {
+func extractInvoiceTotalsAndIssueDate(payload firs_models.UploadInvoiceRequestDto) (totalAmount float64, taxAmount float64, issueDate *time.Time) {
+	totalAmount = payload.LegalMonetaryTotal.PayableAmount
+	taxAmount = payload.LegalMonetaryTotal.TaxInclusiveAmount - payload.LegalMonetaryTotal.TaxExclusiveAmount
+	if taxAmount < 0 {
+		taxAmount = 0
+	}
+	if payload.IssueDate != "" {
+		if parsedDate, err := time.Parse("2006-01-02", payload.IssueDate); err == nil {
+			issueDate = &parsedDate
+		}
+	}
+	return
+}
+
+func (s *Service) GetAllInvoicesByBusinessID(db *gorm.DB, businessID string, page, size int, filter ...repositories.InvoiceFilter) ([]InvoiceListItem, database.PaginationResponse, error) {
 	pdb := dbinit.InitDB(db, false)
 
 	pagination := database.Pagination{
@@ -64,7 +79,7 @@ func (s *Service) GetAllInvoicesByBusinessID(db *gorm.DB, businessID string, pag
 		Limit: size,
 	}
 
-	rows, paginationResponse, err := s.repo.FindInvoicesWithMetadataByBusinessID(pdb, businessID, pagination)
+	rows, paginationResponse, err := s.repo.FindInvoicesWithMetadataByBusinessID(pdb, businessID, pagination, filter...)
 	if err != nil {
 		return nil, paginationResponse, err
 	}
@@ -86,6 +101,9 @@ func (s *Service) GetAllInvoicesByBusinessID(db *gorm.DB, businessID string, pag
 			CurrentStatus: row.CurrentStatus,
 			PaymentStatus: row.PaymentStatus,
 			StatusText:    row.StatusText,
+			TotalAmount:   row.TotalAmount,
+			TaxAmount:     row.TaxAmount,
+			IssueDate:     row.IssueDate,
 			Metadata:      metadata,
 			QrCodeBmpUrl:  row.QrCodeBmpUrl,
 			QrCode:        row.QrCode,
@@ -101,7 +119,7 @@ func (s *Service) GetInvoiceDetails(db *gorm.DB, businessID, invoiceID string) (
 	return s.repo.FindInvoiceByBusinessAndID(pdb, businessID, invoiceID)
 }
 
-func (s *Service) CreateInvoice(db *gorm.DB, payload firs_models.UploadInvoiceRequestDto, invoiceNumber, businessID, qrCode, qrCodeBMPURL, encryptedIRN string, invoiceExists *entities.Invoice, isSandbox bool, aggregatorID *string, client string) (*entities.Invoice, *string, error, bool) {
+func (s *Service) CreateInvoice(db *gorm.DB, payload firs_models.UploadInvoiceRequestDto, invoiceNumber, businessID, qrCode, qrCodeBMPURL, encryptedIRN string, invoiceExists *entities.Invoice, isSandbox bool, aggregatorID *string, client string, skipNotification ...bool) (*entities.Invoice, *string, error, bool) {
 	pdb := dbinit.InitDB(db, false)
 	isInvoiceSigned := false
 	var invoice *entities.Invoice
@@ -109,6 +127,9 @@ func (s *Service) CreateInvoice(db *gorm.DB, payload firs_models.UploadInvoiceRe
 	if client == "" {
 		platform = "API"
 	}
+	suppressNotification := (client == "bulk") || (len(skipNotification) > 0 && skipNotification[0])
+
+	totalAmount, taxAmount, issueDate := extractInvoiceTotalsAndIssueDate(payload)
 
 	invoiceData, err := json.Marshal(payload)
 	if err != nil {
@@ -125,13 +146,18 @@ func (s *Service) CreateInvoice(db *gorm.DB, payload firs_models.UploadInvoiceRe
 	platformMetadata := "{}"
 
 	if invoiceExists != nil {
-		err = s.UpdateInvoiceData(pdb, invoiceExists.InvoiceNumber, invoiceData)
-		if err != nil {
+		invoiceExists.InvoiceData = invoiceData
+		invoiceExists.TotalAmount = totalAmount
+		invoiceExists.TaxAmount = taxAmount
+		if issueDate != nil {
+			invoiceExists.IssueDate = issueDate
+		}
+		if err := s.repo.SaveInvoice(pdb, invoiceExists); err != nil {
 			return nil, nil, errors.New("failed to update invoice"), isInvoiceSigned
 		}
 
-		invoice, _ = s.repo.FindInvoiceByNumber(pdb, invoiceExists.InvoiceNumber)
-		if err, isInvoiceSigned = s.UncompletedFirsProcesses(db, invoiceExists.CurrentStatus, payload, invoiceExists, isSandbox); err != nil {
+		invoice = invoiceExists
+		if err, isInvoiceSigned = s.UncompletedFirsProcesses(db, invoiceExists.CurrentStatus, payload, invoiceExists, isSandbox, suppressNotification); err != nil {
 			return invoice, nil, errors.New(utility.ExtractRelevantErrorMessage(err)), isInvoiceSigned
 		}
 	} else {
@@ -152,6 +178,9 @@ func (s *Service) CreateInvoice(db *gorm.DB, payload firs_models.UploadInvoiceRe
 			CurrentStatus:    currentStatus,
 			PaymentStatus:    paymentStatus,
 			StatusHistory:    datatypes.JSON(statusHistory),
+			TotalAmount:      totalAmount,
+			TaxAmount:        taxAmount,
+			IssueDate:        issueDate,
 			Timestamp:        time.Now(),
 			EncryptedIRN:     encryptedIRN,
 			AggregatorID:     aggregatorID,
@@ -161,12 +190,195 @@ func (s *Service) CreateInvoice(db *gorm.DB, payload firs_models.UploadInvoiceRe
 			errDetails := "failed to save invoice"
 			return nil, &errDetails, fmt.Errorf("%s: %w", errDetails, err), isInvoiceSigned
 		}
-		if err, isInvoiceSigned = s.FirsAllInOneProcess(payload, invoice, db, isSandbox); err != nil {
+		if err, isInvoiceSigned = s.FirsAllInOneProcess(payload, invoice, db, isSandbox, suppressNotification); err != nil {
 			return invoice, nil, errors.New(utility.ExtractRelevantErrorMessage(err)), isInvoiceSigned
 		}
 	}
 
 	return invoice, nil, nil, isInvoiceSigned
+}
+
+// SystemIntegratorInvoice handles the standalone system integrator flow:
+// validates setup, generates and cryptographically signs the IRN, persists the invoice up to signed_irn,
+// and returns the QR code without validating or transmitting to FIRS.
+func (s *Service) SystemIntegratorInvoice(
+	db *gorm.DB,
+	payload firs_models.UploadInvoiceRequestDto,
+	businessID string,
+	isSandbox bool,
+	client string,
+	fallbackKeys *utility.CryptoKeys,
+) (*entities.Invoice, *InvoiceData, string, bool, error) {
+	setup, err := s.businessSvc.ValidateInvoiceUploadSetup(db, businessID)
+	if err != nil {
+		return nil, nil, "", false, err
+	}
+
+	pdb := dbinit.InitDB(db, false)
+	invoiceExists, err := s.repo.FindInvoiceByNumberAndBusinessID(pdb, payload.InvoiceNumber, businessID)
+	if err != nil {
+		return nil, nil, "", false, fmt.Errorf("failed to verify existing invoice: %w", err)
+	}
+
+	if invoiceExists != nil {
+		blockedStatuses := map[string]bool{
+			entities.StatusSignedInvoice: true,
+			entities.StatusTransmitted:   true,
+			entities.StatusConfirmed:     true,
+		}
+
+		isBlocked := blockedStatuses[invoiceExists.CurrentStatus]
+		if invoiceExists.CurrentStatus == entities.StatusSignedInvoice && invoiceExists.HasFailedStatus() {
+			isBlocked = false
+		}
+
+		if isBlocked {
+			qrCode := invoiceExists.QrCode
+			if qrCode == "" {
+				qrCode = invoiceExists.EncryptedIRN
+			}
+
+			irnPayload := &InvoiceData{
+				InvoiceNumber: invoiceExists.InvoiceNumber,
+				IRN:           invoiceExists.IRN,
+				QRCode:        qrCode,
+				QRCode2:       invoiceExists.EncryptedIRN,
+			}
+			return invoiceExists, irnPayload, invoiceExists.QrCodeBmpUrl, true, nil
+		}
+	}
+
+	var irnPayload InvoiceData
+	if payload.IRN == nil || *payload.IRN == "" {
+		irnResp, errResp := s.IRNGeneration(db, businessID, payload.InvoiceNumber, setup.ServiceID, payload.BusinessID, isSandbox)
+		if errResp != nil {
+			return nil, nil, "", false, fmt.Errorf("%v", errResp.Message)
+		}
+		irnPayload = *irnResp
+		payload.IRN = &irnPayload.IRN
+	} else {
+		if invoiceExists == nil {
+			keys, err := s.businessSvc.ResolveBusinessIRNSigningKeys(db, businessID, isSandbox, fallbackKeys)
+			if err != nil {
+				return nil, nil, "", false, fmt.Errorf("failed to resolve signing keys: %w", err)
+			}
+
+			signedIRN, err := s.SignIRN(*payload.IRN, keys)
+			if err != nil {
+				return nil, nil, "", false, fmt.Errorf("failed to sign IRN: %w", err)
+			}
+
+			irnPayload = InvoiceData{
+				InvoiceNumber: payload.InvoiceNumber,
+				IRN:           *payload.IRN,
+				QRCode:        signedIRN.QrCodeImage,
+				QRCode2:       signedIRN.EncryptedIRN,
+				QRCodeBMP:     signedIRN.QrCodeImageBMP,
+			}
+		} else {
+			qrCode := invoiceExists.QrCode
+			if qrCode == "" {
+				qrCode = invoiceExists.EncryptedIRN
+			}
+			irnPayload = InvoiceData{
+				InvoiceNumber: payload.InvoiceNumber,
+				IRN:           *payload.IRN,
+				QRCode:        qrCode,
+				QRCode2:       invoiceExists.EncryptedIRN,
+				QRCodeBMP:     "",
+			}
+		}
+	}
+
+	qrCodeBMPURL := ""
+	if setup.BmpUploadSelected && irnPayload.QRCodeBMP != "" {
+		uploadedURL, err := cloudinary.UploadBMPBase64(irnPayload.QRCodeBMP, utility.GenerateUUID())
+		if err == nil {
+			qrCodeBMPURL = uploadedURL
+		}
+	}
+
+	totalAmount, taxAmount, issueDate := extractInvoiceTotalsAndIssueDate(payload)
+
+	invoiceData, err := json.Marshal(payload)
+	if err != nil {
+		return nil, nil, "", false, fmt.Errorf("failed to marshal invoice data: %w", err)
+	}
+
+	currentStatus, statusHistory, err := entities.InitNewInvoiceStatus()
+	if err != nil {
+		return nil, nil, "", false, fmt.Errorf("failed to initialize invoice status: %w", err)
+	}
+
+	platform := "internal"
+	if client != "" {
+		platform = client
+	}
+
+	var invoice *entities.Invoice
+	if invoiceExists != nil {
+		invoiceExists.Platform = platform
+		invoiceExists.InvoiceData = invoiceData
+		invoiceExists.TotalAmount = totalAmount
+		invoiceExists.TaxAmount = taxAmount
+		if payload.IRN != nil && *payload.IRN != "" {
+			invoiceExists.IRN = *payload.IRN
+		}
+		if irnPayload.QRCode != "" {
+			invoiceExists.QrCode = irnPayload.QRCode
+		}
+		if irnPayload.QRCode2 != "" {
+			invoiceExists.EncryptedIRN = irnPayload.QRCode2
+		}
+		if qrCodeBMPURL != "" {
+			invoiceExists.QrCodeBmpUrl = qrCodeBMPURL
+		}
+		if issueDate != nil {
+			invoiceExists.IssueDate = issueDate
+		}
+		invoiceExists.CurrentStatus = currentStatus
+		invoiceExists.StatusHistory = datatypes.JSON(statusHistory)
+
+		if err := s.repo.SaveInvoice(pdb, invoiceExists); err != nil {
+			return nil, nil, "", false, fmt.Errorf("failed to update invoice: %w", err)
+		}
+		invoice = invoiceExists
+	} else {
+		paymentStatus := "PENDING"
+		if payload.PaymentStatus != nil && *payload.PaymentStatus != "" {
+			paymentStatus = strings.ToUpper(*payload.PaymentStatus)
+		}
+
+		irn := ""
+		if payload.IRN != nil {
+			irn = *payload.IRN
+		}
+
+		invoice = &entities.Invoice{
+			InvoiceNumber:    payload.InvoiceNumber,
+			IRN:              irn,
+			QrCode:           irnPayload.QRCode,
+			QrCodeBmpUrl:     qrCodeBMPURL,
+			EncryptedIRN:     irnPayload.QRCode2,
+			BusinessID:       businessID,
+			Platform:         platform,
+			PlatformMetadata: datatypes.JSON("{}"),
+			InvoiceData:      invoiceData,
+			CurrentStatus:    currentStatus,
+			PaymentStatus:    paymentStatus,
+			StatusHistory:    datatypes.JSON(statusHistory),
+			TotalAmount:      totalAmount,
+			TaxAmount:        taxAmount,
+			IssueDate:        issueDate,
+			Timestamp:        time.Now(),
+		}
+
+		if err := s.repo.CreateInvoice(pdb, invoice); err != nil {
+			return nil, nil, "", false, fmt.Errorf("failed to save invoice: %w", err)
+		}
+	}
+
+	return invoice, &irnPayload, qrCodeBMPURL, false, nil
 }
 
 func (s *Service) DeleteInvoice(db *gorm.DB, businessID, invoiceID string) error {
@@ -243,6 +455,8 @@ func (s *Service) ReplaceInvoiceRecord(db *gorm.DB, existing *entities.Invoice, 
 		platform = "API"
 	}
 
+	totalAmount, taxAmount, issueDate := extractInvoiceTotalsAndIssueDate(payload)
+
 	newInvoice := &entities.Invoice{
 		ID:               existing.ID,
 		InvoiceNumber:    existing.InvoiceNumber,
@@ -255,9 +469,13 @@ func (s *Service) ReplaceInvoiceRecord(db *gorm.DB, existing *entities.Invoice, 
 		EncryptedIRN:     encryptedIRN,
 		InvoiceData:      invoiceData,
 		CurrentStatus:    currentStatus,
+		PaymentStatus:    existing.PaymentStatus,
 		StatusHistory:    datatypes.JSON(statusHistory),
 		Platform:         platform,
 		PlatformMetadata: datatypes.JSON("{}"),
+		TotalAmount:      totalAmount,
+		TaxAmount:        taxAmount,
+		IssueDate:        issueDate,
 		Timestamp:        time.Now(),
 	}
 
@@ -565,8 +783,15 @@ func (s *Service) ConfirmInvoice(irn string, isSandbox bool) (*firs_models.FirsR
 	return theResp, nil, nil
 }
 
-func (s *Service) DownloadInvoice(irn string, isSandbox bool) (*string, *string, error) {
+// DownloadAndDecryptInvoice downloads an invoice from FIRS and decrypts the payload
+func DownloadAndDecryptInvoice(irn string, isSandbox bool) (*string, *string, error) {
 	configs := config.GetConfig()
+	var apikey string
+	if isSandbox {
+		apikey = configs.FirsSandbox.FirsApiKey
+	} else {
+		apikey = configs.Firs.FirsApiKey
+	}
 	resp, err := firs.DownloadInvoice(irn, isSandbox)
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to download invoice with irn: %w", err)
@@ -601,14 +826,17 @@ func (s *Service) DownloadInvoice(irn string, isSandbox bool) (*string, *string,
 		ivHex,
 		pub,
 		encryptedData,
-		configs.Firs.FirsApiKey,
+		apikey,
 	)
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to decrypt invoice: %w", err)
 	}
 
-	fmt.Println("Decrypted Invoice:\n", decrypted)
 	return &decrypted, nil, nil
+}
+
+func (s *Service) DownloadInvoice(irn string, isSandbox bool) (*string, *string, error) {
+	return DownloadAndDecryptInvoice(irn, isSandbox)
 }
 
 func (s *Service) UpdateInvoice(invoiceUpdate firs_models.UpdateInvoice, irn string, isSandbox bool) (*firs_models.FirsResponse, *string, error) {
@@ -673,17 +901,28 @@ func formatFirsError(msg string, theErr *string, err error) error {
 	return fmt.Errorf("%s: %v", msg, err)
 }
 
-func (s *Service) FirsAllInOneProcess(payload firs_models.UploadInvoiceRequestDto, invoiceModel *entities.Invoice, db *gorm.DB, isSandbox bool) (error, bool) {
+func (s *Service) FirsAllInOneProcess(payload firs_models.UploadInvoiceRequestDto, invoiceModel *entities.Invoice, db *gorm.DB, isSandbox bool, skipNotification ...bool) (error, bool) {
 	pdb := dbinit.InitDB(db, false)
+	suppress := len(skipNotification) > 0 && skipNotification[0]
 
 	_, theErr, err := s.ValidateInvoice(payload, isSandbox)
 	if err != nil {
 		stageErr := formatFirsError("failed to validate invoice", theErr, err)
 		_ = s.repo.UpdateInvoiceStatus(pdb, invoiceModel, entities.StatusValidatedInvoice, "failed", utility.ExtractRelevantErrorMessage(stageErr))
+		if !suppress && s.businessSvc != nil {
+			s.businessSvc.NotifyInvoiceValidationFailed(db, invoiceModel.BusinessID, invoiceModel.InvoiceNumber, utility.ExtractRelevantErrorMessage(stageErr))
+		}
 		return stageErr, false
 	}
 
 	_ = s.repo.UpdateInvoiceStatus(pdb, invoiceModel, entities.StatusValidatedInvoice, "success")
+	if !suppress && s.businessSvc != nil {
+		irn := invoiceModel.IRN
+		if irn == "" && payload.IRN != nil {
+			irn = *payload.IRN
+		}
+		s.businessSvc.NotifyInvoiceValidationCompleted(db, invoiceModel.BusinessID, invoiceModel.InvoiceNumber, irn, invoiceModel.TotalAmount)
+	}
 
 	_, theErr, err = s.SignInvoice(payload, isSandbox)
 	if err != nil {
@@ -718,8 +957,9 @@ func (s *Service) FirsAllInOneProcess(payload firs_models.UploadInvoiceRequestDt
 	return nil, true
 }
 
-func (s *Service) UncompletedFirsProcesses(db *gorm.DB, currentStatus string, payload firs_models.UploadInvoiceRequestDto, invoiceModel *entities.Invoice, isSandbox bool) (error, bool) {
+func (s *Service) UncompletedFirsProcesses(db *gorm.DB, currentStatus string, payload firs_models.UploadInvoiceRequestDto, invoiceModel *entities.Invoice, isSandbox bool, skipNotification ...bool) (error, bool) {
 	pdb := dbinit.InitDB(db, false)
+	suppress := len(skipNotification) > 0 && skipNotification[0]
 
 	switch currentStatus {
 	case entities.StatusValidatedInvoice:
@@ -727,10 +967,20 @@ func (s *Service) UncompletedFirsProcesses(db *gorm.DB, currentStatus string, pa
 		if err != nil {
 			stageErr := formatFirsError("failed to validate invoice", theErr, err)
 			_ = s.repo.UpdateInvoiceStatus(pdb, invoiceModel, entities.StatusValidatedInvoice, "failed", utility.ExtractRelevantErrorMessage(stageErr))
+			if !suppress && s.businessSvc != nil {
+				s.businessSvc.NotifyInvoiceValidationFailed(db, invoiceModel.BusinessID, invoiceModel.InvoiceNumber, utility.ExtractRelevantErrorMessage(stageErr))
+			}
 			return stageErr, false
 		}
 
 		_ = s.repo.UpdateInvoiceStatus(pdb, invoiceModel, entities.StatusValidatedInvoice, "success")
+		if !suppress && s.businessSvc != nil {
+			irn := invoiceModel.IRN
+			if irn == "" && payload.IRN != nil {
+				irn = *payload.IRN
+			}
+			s.businessSvc.NotifyInvoiceValidationCompleted(db, invoiceModel.BusinessID, invoiceModel.InvoiceNumber, irn, invoiceModel.TotalAmount)
+		}
 
 		_, theErr, err = s.SignInvoice(payload, isSandbox)
 		if err != nil {
@@ -764,7 +1014,7 @@ func (s *Service) UncompletedFirsProcesses(db *gorm.DB, currentStatus string, pa
 		_ = s.repo.UpdateInvoiceStatus(pdb, invoiceModel, entities.StatusConfirmed, "success")
 		return nil, true
 	case entities.StatusSignedIRN:
-		return s.FirsAllInOneProcess(payload, invoiceModel, db, isSandbox)
+		return s.FirsAllInOneProcess(payload, invoiceModel, db, isSandbox, suppress)
 	case entities.StatusSignedInvoice:
 		if invoiceModel.HasFailedStatus() {
 			_, theErr, err := s.SignInvoice(payload, isSandbox)
@@ -860,9 +1110,19 @@ func (s *Service) otherFirsProcesses(payload zoho.WebhookPayload, business *enti
 	if err != nil {
 		stageErr := formatFirsError("failed to validate invoice", theErr, err)
 		_ = s.repo.UpdateInvoiceStatus(pdb, invoiceModel, entities.StatusValidatedInvoice, "failed", utility.ExtractRelevantErrorMessage(stageErr))
+		if s.businessSvc != nil {
+			s.businessSvc.NotifyInvoiceValidationFailed(db, invoiceModel.BusinessID, invoiceModel.InvoiceNumber, utility.ExtractRelevantErrorMessage(stageErr))
+		}
 		return stageErr
 	}
 	_ = s.repo.UpdateInvoiceStatus(pdb, invoiceModel, entities.StatusValidatedInvoice, "success")
+	if s.businessSvc != nil {
+		irn := invoiceModel.IRN
+		if irn == "" && newInvoiceResp.IRN != nil {
+			irn = *newInvoiceResp.IRN
+		}
+		s.businessSvc.NotifyInvoiceValidationCompleted(db, invoiceModel.BusinessID, invoiceModel.InvoiceNumber, irn, invoiceModel.TotalAmount)
+	}
 
 	_, theErr, err = s.SignInvoice(newInvoiceResp, isSandBox)
 	if err != nil {
@@ -971,6 +1231,17 @@ func (s *Service) processZohoWebhook(payload zoho.WebhookPayload, db *gorm.DB, l
 		return nil, &errDetails, fmt.Errorf("%s: %w", errDetails, err)
 	}
 
+	var zohoIssueDate *time.Time
+	if payload.Invoice.Date != "" {
+		if t, err := time.Parse("2006-01-02", payload.Invoice.Date); err == nil {
+			zohoIssueDate = &t
+		}
+	}
+	var zohoTax float64
+	for _, item := range payload.Invoice.LineItems {
+		zohoTax += (item.ItemTotal * item.TaxPercentage) / 100.0
+	}
+
 	invoice := &entities.Invoice{
 		InvoiceNumber:    payload.Invoice.InvoiceNumber,
 		BusinessID:       business.ID,
@@ -979,6 +1250,9 @@ func (s *Service) processZohoWebhook(payload zoho.WebhookPayload, db *gorm.DB, l
 		InvoiceData:      invoiceData,
 		CurrentStatus:    currentStatus,
 		StatusHistory:    statusHistory,
+		TotalAmount:      payload.Invoice.Total,
+		TaxAmount:        zohoTax,
+		IssueDate:        zohoIssueDate,
 		Timestamp:        time.Now(),
 	}
 

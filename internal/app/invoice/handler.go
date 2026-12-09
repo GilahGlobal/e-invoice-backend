@@ -2,11 +2,13 @@ package invoice
 
 import (
 	"einvoice-access-point/internal/app/business"
+	"einvoice-access-point/internal/app/subscription"
 	"einvoice-access-point/internal/app/token"
 	"einvoice-access-point/internal/apperror"
 	"einvoice-access-point/internal/data/database"
 	"einvoice-access-point/internal/data/dbinit"
 	"einvoice-access-point/internal/data/entities"
+	"einvoice-access-point/internal/data/repositories"
 	"einvoice-access-point/internal/middleware"
 	"einvoice-access-point/internal/pkg/cloudinary"
 	"einvoice-access-point/internal/pkg/firs_models"
@@ -17,9 +19,19 @@ import (
 	"github.com/gofiber/fiber/v2"
 )
 
+type GetAllInvoicesQuery struct {
+	entities.PaginationQuery
+	IssueDate *string `query:"issue_date"`
+	StartDate *string `query:"start_date"`
+	EndDate   *string `query:"end_date"`
+	FromDate  *string `query:"from_date"`
+	ToDate    *string `query:"to_date"`
+}
+
 type Handler struct {
 	svc         *Service
 	businessSvc *business.Service
+	subSvc      *subscription.Service
 	Validator   *validator.Validate
 	Logger      *utility.Logger
 	Db          *database.Database
@@ -32,10 +44,12 @@ func NewHandler(validator *validator.Validate, logger *utility.Logger, db, testD
 	testDBConn := dbinit.InitDB(testDB.Postgresql.DB(), false)
 	tokenSvc := token.NewServiceWithDB(prodDB, testDBConn)
 	businessSvc := business.NewServiceWithDB(prodDB, testDBConn)
+	subSvc := subscription.NewServiceWithDB(prodDB, testDBConn)
 	svc := NewServiceWithDB(prodDB, testDBConn, tokenSvc, businessSvc)
 	return &Handler{
 		svc:         svc,
 		businessSvc: businessSvc,
+		subSvc:      subSvc,
 		Validator:   validator,
 		Logger:      logger,
 		Db:          db,
@@ -45,12 +59,18 @@ func NewHandler(validator *validator.Validate, logger *utility.Logger, db, testD
 }
 
 // @Summary Get All Invoices
-// @Description Fetch all invoices for the authenticated user/business
+// @Description Fetch all invoices for the authenticated user/business with optional issue date filtering
 // @Tags Invoice
+// @x-external true
 // @Produce json
 // @Security BearerAuth
 // @Param page query int false "Page number"
 // @Param size query int false "Page size"
+// @Param issue_date query string false "Filter by specific issue date (YYYY-MM-DD)"
+// @Param start_date query string false "Filter by start issue date (YYYY-MM-DD)"
+// @Param end_date query string false "Filter by end issue date (YYYY-MM-DD)"
+// @Param from_date query string false "Filter by from issue date (YYYY-MM-DD)"
+// @Param to_date query string false "Filter by to issue date (YYYY-MM-DD)"
 // @Success 200 {object} GetAllInvoicesResponseDto
 // @Failure 400 {object} entities.Response
 // @Failure 401 {object} entities.Response
@@ -66,7 +86,7 @@ func (h *Handler) GetAllInvoices(c *fiber.Ctx) error {
 		return apperror.New(fiber.StatusInternalServerError, "error", err.Error(), err, nil)
 	}
 
-	var query entities.PaginationQuery
+	var query GetAllInvoicesQuery
 	if err := c.QueryParser(&query); err != nil {
 		return apperror.New(fiber.StatusBadRequest, "error", "Invalid query parameters", err, nil)
 	}
@@ -77,7 +97,23 @@ func (h *Handler) GetAllInvoices(c *fiber.Ctx) error {
 		query.Page = 1
 	}
 
-	invoices, pagination, err := h.svc.GetAllInvoicesByBusinessID(db, userDetails.ID, query.Page, query.Size)
+	startDate := query.StartDate
+	if startDate == nil || *startDate == "" {
+		startDate = query.FromDate
+	}
+
+	endDate := query.EndDate
+	if endDate == nil || *endDate == "" {
+		endDate = query.ToDate
+	}
+
+	filter := repositories.InvoiceFilter{
+		IssueDate: query.IssueDate,
+		StartDate: startDate,
+		EndDate:   endDate,
+	}
+
+	invoices, pagination, err := h.svc.GetAllInvoicesByBusinessID(db, userDetails.ID, query.Page, query.Size, filter)
 	if err != nil {
 		return apperror.New(fiber.StatusBadRequest, "error", err.Error(), err, nil)
 	}
@@ -87,8 +123,9 @@ func (h *Handler) GetAllInvoices(c *fiber.Ctx) error {
 }
 
 // @Summary Get Invoice Details
-// @Description Fetch details of a specific invoice by ID
+// @Description Fetch invoice details by its ID for the authenticated user/business
 // @Tags Invoice
+// @x-external true
 // @Produce json
 // @Security BearerAuth
 // @Param invoice_id path string true "Invoice ID"
@@ -157,9 +194,10 @@ func (h *Handler) DeleteInvoice(c *fiber.Ctx) error {
 	return c.Status(fiber.StatusOK).JSON(rd)
 }
 
-// @Summary Upload Invoice
-// @Description Upload a new invoice
+// @Summary Submit and Process Invoice
+// @Description Submit an invoice payload to generate/sign the IRN, validate with NRS, and process for transmission
 // @Tags Invoice
+// @x-external true
 // @Accept json
 // @Produce json
 // @Security BearerAuth
@@ -183,6 +221,25 @@ func (h *Handler) UploadInvoice(c *fiber.Ctx) error {
 	setup, err := h.businessSvc.ValidateInvoiceUploadSetup(db, userDetails.ID)
 	if err != nil {
 		return apperror.New(fiber.StatusBadRequest, "error", err.Error(), nil, nil)
+	}
+
+	var activeSubscription *entities.Subscription
+	if !userDetails.IsAggregator {
+		if subscription.IsDirectSubscriptionEnforced() {
+			sub, status, subErr := h.subSvc.RequireBusinessSubscription(db, userDetails.ID)
+			if subErr != nil {
+				return apperror.New(status, "error", subErr.Error(), subErr, nil)
+			}
+			activeSubscription = sub
+		} else {
+			sub, subErr := h.subSvc.GetActiveBusinessSubscription(db, userDetails.ID)
+			if subErr == nil && sub != nil {
+				if sub.RemainingInvoices <= 0 {
+					return apperror.New(fiber.StatusForbidden, "error", "subscription invoice quota exhausted", nil, nil)
+				}
+				activeSubscription = sub
+			}
+		}
 	}
 
 	var req firs_models.UploadInvoiceRequestDto
@@ -298,6 +355,9 @@ func (h *Handler) UploadInvoice(c *fiber.Ctx) error {
 	}
 
 	createdInvoice, _, err, isInvoiceSigned := h.svc.CreateInvoice(db, req, req.InvoiceNumber, userDetails.ID, irnPayload.QRCode, qrCodeBMPURL, irnPayload.QRCode2, invoiceExists, userDetails.IsSandbox, nil, client)
+	if activeSubscription != nil && invoiceExists == nil && (isInvoiceSigned || err == nil) {
+		_, _ = h.subSvc.ReserveBusinessSubscriptionInvoice(db, activeSubscription.ID)
+	}
 
 	response := map[string]interface{}{}
 	if createdInvoice != nil {
@@ -328,9 +388,104 @@ func (h *Handler) UploadInvoice(c *fiber.Ctx) error {
 	return c.Status(fiber.StatusCreated).JSON(rd)
 }
 
-// @Summary Modify Invoice
-// @Description Modify an existing invoice
+// SystemIntegrator godoc
+// @Summary System Integrator Invoice Upload
+// @Description Prepares an invoice, generates and signs the IRN, and returns the QR code without validating or transmitting to FIRS.
 // @Tags Invoice
+// @x-external true
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param request body firs_models.UploadInvoiceRequestDto true "System Integrator Invoice Request"
+// @Success 201 {object} SystemIntegratorResponseDto
+// @Failure 400 {object} entities.Response
+// @Failure 401 {object} entities.Response
+// @Failure 422 {object} entities.Response
+// @Router /invoice/system-integrator [post]
+func (h *Handler) SystemIntegrator(c *fiber.Ctx) error {
+	client := c.Get("client")
+	userDetails, err := middleware.GetUserDetails(c)
+	if err != nil {
+		return apperror.New(fiber.StatusUnauthorized, "error", "unable to get user claims", nil, nil)
+	}
+
+	db, err := middleware.GetDatabase(c)
+	if err != nil {
+		return apperror.New(fiber.StatusInternalServerError, "error", err.Error(), err, nil)
+	}
+
+	var activeSubscription *entities.Subscription
+	if !userDetails.IsAggregator {
+		if subscription.IsDirectSubscriptionEnforced() {
+			sub, status, subErr := h.subSvc.RequireBusinessSubscription(db, userDetails.ID)
+			if subErr != nil {
+				return apperror.New(status, "error", subErr.Error(), subErr, nil)
+			}
+			activeSubscription = sub
+		} else {
+			sub, subErr := h.subSvc.GetActiveBusinessSubscription(db, userDetails.ID)
+			if subErr == nil && sub != nil {
+				if sub.RemainingInvoices <= 0 {
+					return apperror.New(fiber.StatusForbidden, "error", "subscription invoice quota exhausted", nil, nil)
+				}
+				activeSubscription = sub
+			}
+		}
+	}
+
+	var req firs_models.UploadInvoiceRequestDto
+	if err := c.BodyParser(&req); err != nil {
+		return apperror.New(fiber.StatusBadRequest, "error", "Failed to parse request body", err, nil)
+	}
+
+	if err := h.Validator.Struct(&req); err != nil {
+		rd := utility.BuildErrorResponse(
+			fiber.StatusUnprocessableEntity,
+			"error", "Validation failed",
+			utility.ValidationErrorsToJSON(err, firs_models.UploadInvoiceRequestDto{}),
+			nil,
+		)
+		return c.Status(fiber.StatusUnprocessableEntity).JSON(rd)
+	}
+
+	invoice, irnData, qrCodeBMPURL, isPreviouslyUploaded, err := h.svc.SystemIntegratorInvoice(db, req, userDetails.ID, userDetails.IsSandbox, client, h.Keys)
+	if err != nil {
+		return apperror.New(fiber.StatusBadRequest, "error", err.Error(), nil, nil)
+	}
+
+	if activeSubscription != nil && !isPreviouslyUploaded && invoice != nil {
+		_, _ = h.subSvc.ReserveBusinessSubscriptionInvoice(db, activeSubscription.ID)
+	}
+
+	dataMap := map[string]interface{}{}
+	if invoice != nil {
+		dataMap = map[string]interface{}{
+			"id":             invoice.ID,
+			"invoice_number": irnData.InvoiceNumber,
+			"irn":            irnData.IRN,
+			"qr_code":        invoice.QrCode,
+			"qr_code_2":      invoice.EncryptedIRN,
+		}
+		if qrCodeBMPURL != "" {
+			dataMap["qr_code_bmp_url"] = qrCodeBMPURL
+		} else if invoice.QrCodeBmpUrl != "" {
+			dataMap["qr_code_bmp_url"] = invoice.QrCodeBmpUrl
+		}
+	}
+
+	if isPreviouslyUploaded {
+		rd := utility.BuildSuccessResponse(fiber.StatusOK, "Invoice previously uploaded successfully", dataMap)
+		return c.Status(fiber.StatusOK).JSON(rd)
+	}
+
+	rd := utility.BuildSuccessResponse(fiber.StatusCreated, "Invoice IRN signed and QR code generated successfully", dataMap)
+	return c.Status(fiber.StatusCreated).JSON(rd)
+}
+
+// @Summary Modify Invoice
+// @Description Modify an existing invoice payload
+// @Tags Invoice
+// @x-external true
 // @Accept json
 // @Produce json
 // @Security BearerAuth
@@ -493,12 +648,13 @@ func (h *Handler) GetInvoiceStats(c *fiber.Ctx) error {
 }
 
 // @Summary Validate IRN
-// @Description Validates an Invoice Reference Number (IRN)
+// @Description Validate IRN for invoice data
 // @Tags Invoice
+// @x-external true
 // @Accept json
 // @Produce json
 // @Security BearerAuth
-// @Param request body firs_models.IRNValidationRequest true "IRN Validation Request"
+// @Param request body firs_models.UploadInvoiceRequestDto true "Invoice Request"
 // @Success 200 {object} entities.Response
 // @Failure 400 {object} entities.Response
 // @Failure 422 {object} entities.Response
@@ -541,6 +697,7 @@ func (h *Handler) ValidateIRN(c *fiber.Ctx) error {
 // @Summary Validate Invoice
 // @Description Validates an invoice payload
 // @Tags Invoice
+// @x-external true
 // @Accept json
 // @Produce json
 // @Security BearerAuth
@@ -576,8 +733,9 @@ func (h *Handler) ValidateInvoice(c *fiber.Ctx) error {
 }
 
 // @Summary Sign IRN
-// @Description Sign an IRN
+// @Description Sign IRN request data
 // @Tags Invoice
+// @x-external true
 // @Accept json
 // @Produce json
 // @Security BearerAuth
@@ -627,8 +785,9 @@ func (h *Handler) SignIRN(c *fiber.Ctx) error {
 }
 
 // @Summary Sign Invoice
-// @Description Sign an Invoice
+// @Description Sign invoice directly
 // @Tags Invoice
+// @x-external true
 // @Accept json
 // @Produce json
 // @Security BearerAuth
@@ -664,8 +823,9 @@ func (h *Handler) SignInvoice(c *fiber.Ctx) error {
 }
 
 // @Summary Generate IRN
-// @Description Generate an IRN for an invoice
+// @Description Generate IRN for an invoice
 // @Tags Invoice
+// @x-external true
 // @Accept json
 // @Produce json
 // @Security BearerAuth
@@ -702,8 +862,9 @@ func (h *Handler) GenerateIRN(c *fiber.Ctx) error {
 }
 
 // @Summary Update Invoice by IRN
-// @Description Update an invoice by its IRN
+// @Description Update existing invoice using IRN
 // @Tags Invoice
+// @x-external true
 // @Accept json
 // @Produce json
 // @Security BearerAuth
@@ -799,8 +960,9 @@ func (h *Handler) ConfirmInvoice(c *fiber.Ctx) error {
 }
 
 // @Summary Download Invoice
-// @Description Download an invoice
+// @Description Download invoice as PDF
 // @Tags Invoice
+// @x-external true
 // @Produce json
 // @Security BearerAuth
 // @Param irn path string true "IRN"
@@ -838,8 +1000,9 @@ func (h *Handler) DownloadInvoice(c *fiber.Ctx) error {
 }
 
 // @Summary Bulk Update Invoices
-// @Description Bulk update multiple invoices
+// @Description Update multiple invoices at once
 // @Tags Invoice
+// @x-external true
 // @Accept json
 // @Produce json
 // @Security BearerAuth

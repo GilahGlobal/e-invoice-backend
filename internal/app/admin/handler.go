@@ -1,17 +1,22 @@
 package admin
 
 import (
+	"einvoice-access-point/internal/app/subscription"
 	"einvoice-access-point/internal/apperror"
 	"einvoice-access-point/internal/config"
 	"einvoice-access-point/internal/data/database"
 	"einvoice-access-point/internal/data/dbinit"
+	"einvoice-access-point/internal/data/repositories"
 	"einvoice-access-point/internal/middleware"
 	"einvoice-access-point/internal/utility"
+	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 
 	"github.com/go-playground/validator/v10"
 	"github.com/gofiber/fiber/v2"
+	"gorm.io/gorm"
 )
 
 type Handler struct {
@@ -447,8 +452,15 @@ func (h *Handler) GetBusinessDailyInvoiceStats(c *fiber.Ctx) error {
 	db := dbinit.InitDB(rawDb, false)
 
 	businessID := c.Params("id")
+	if strings.TrimSpace(businessID) == "" {
+		return apperror.New(fiber.StatusBadRequest, "error", "business id is required", nil, nil)
+	}
+
 	stats, err := h.svc.GetBusinessDailyInvoiceStatsDto(db, businessID)
 	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) || strings.Contains(strings.ToLower(err.Error()), "not found") {
+			return apperror.New(fiber.StatusNotFound, "error", "business not found", nil, nil)
+		}
 		return apperror.New(fiber.StatusInternalServerError, "error", err.Error(), err, nil)
 	}
 
@@ -466,6 +478,7 @@ func (h *Handler) GetBusinessDailyInvoiceStats(c *fiber.Ctx) error {
 // @Param data body AdminUpdateBusinessDto true "Business update payload"
 // @Success 200 {object} utility.Response "Business updated successfully"
 // @Failure 400 {object} apperror.AppError
+// @Failure 404 {object} apperror.AppError
 // @Failure 500 {object} apperror.AppError
 // @Router /admin/businesses/{id} [put]
 func (h *Handler) UpdateBusiness(c *fiber.Ctx) error {
@@ -476,6 +489,10 @@ func (h *Handler) UpdateBusiness(c *fiber.Ctx) error {
 	db := dbinit.InitDB(rawDb, false)
 
 	businessID := c.Params("id")
+	if strings.TrimSpace(businessID) == "" {
+		return apperror.New(fiber.StatusBadRequest, "error", "business id is required", nil, nil)
+	}
+
 	var req AdminUpdateBusinessDto
 	if err := c.BodyParser(&req); err != nil {
 		return apperror.New(fiber.StatusBadRequest, "error", "Failed to parse request body", err, nil)
@@ -483,6 +500,9 @@ func (h *Handler) UpdateBusiness(c *fiber.Ctx) error {
 
 	err = h.svc.UpdateBusiness(db, businessID, req)
 	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) || strings.Contains(strings.ToLower(err.Error()), "not found") {
+			return apperror.New(fiber.StatusNotFound, "error", "business not found", nil, nil)
+		}
 		return apperror.New(fiber.StatusInternalServerError, "error", err.Error(), err, nil)
 	}
 
@@ -498,6 +518,8 @@ func (h *Handler) UpdateBusiness(c *fiber.Ctx) error {
 // @Produce json
 // @Param id path string true "Business ID"
 // @Success 200 {object} AdminBusinessAggregatorInfoResponse
+// @Failure 400 {object} apperror.AppError
+// @Failure 404 {object} apperror.AppError
 // @Failure 500 {object} apperror.AppError
 // @Router /admin/businesses/aggregator/{id} [get]
 func (h *Handler) GetBusinessAggregatorInfo(c *fiber.Ctx) error {
@@ -508,12 +530,55 @@ func (h *Handler) GetBusinessAggregatorInfo(c *fiber.Ctx) error {
 	db := dbinit.InitDB(rawDb, false)
 
 	businessID := c.Params("id")
+	if strings.TrimSpace(businessID) == "" {
+		return apperror.New(fiber.StatusBadRequest, "error", "business id is required", nil, nil)
+	}
+
 	info, err := h.svc.GetBusinessAggregatorInfo(db, businessID)
 	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) || strings.Contains(strings.ToLower(err.Error()), "not found") {
+			return apperror.New(fiber.StatusNotFound, "error", "business not found", nil, nil)
+		}
 		return apperror.New(fiber.StatusInternalServerError, "error", err.Error(), err, nil)
 	}
 
 	rd := utility.BuildSuccessResponse(fiber.StatusOK, "Business aggregator info retrieved successfully", info)
+	return c.Status(fiber.StatusOK).JSON(rd)
+}
+
+// GetBusinessInfo godoc
+// @Summary Business Info
+// @Description Returns business details and associated aggregator info for a business.
+// @Tags Admin Queries
+// @Accept json
+// @Produce json
+// @Param id path string true "Business ID"
+// @Success 200 {object} AdminBusinessInfoResponse
+// @Failure 400 {object} apperror.AppError
+// @Failure 404 {object} apperror.AppError
+// @Failure 500 {object} apperror.AppError
+// @Router /admin/businesses/{id} [get]
+func (h *Handler) GetBusinessInfo(c *fiber.Ctx) error {
+	rawDb, err := middleware.GetDatabase(c)
+	if err != nil {
+		return apperror.New(fiber.StatusInternalServerError, "error", err.Error(), err, nil)
+	}
+	db := dbinit.InitDB(rawDb, false)
+
+	businessID := c.Params("id")
+	if strings.TrimSpace(businessID) == "" {
+		return apperror.New(fiber.StatusBadRequest, "error", "business id is required", nil, nil)
+	}
+
+	info, err := h.svc.GetBusinessInfo(db, businessID)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) || strings.Contains(strings.ToLower(err.Error()), "not found") {
+			return apperror.New(fiber.StatusNotFound, "error", "business not found", nil, nil)
+		}
+		return apperror.New(fiber.StatusInternalServerError, "error", err.Error(), err, nil)
+	}
+
+	rd := utility.BuildSuccessResponse(fiber.StatusOK, "Business info retrieved successfully", info)
 	return c.Status(fiber.StatusOK).JSON(rd)
 }
 
@@ -577,6 +642,10 @@ func (h *Handler) UpdateAggregator(c *fiber.Ctx) error {
 	db := dbinit.InitDB(rawDb, false)
 
 	aggregatorID := c.Params("id")
+	if strings.TrimSpace(aggregatorID) == "" {
+		return apperror.New(fiber.StatusBadRequest, "error", "aggregator id is required", nil, nil)
+	}
+
 	var req AdminUpdateBusinessDto
 	if err := c.BodyParser(&req); err != nil {
 		return apperror.New(fiber.StatusBadRequest, "error", "Failed to parse request body", err, nil)
@@ -584,6 +653,9 @@ func (h *Handler) UpdateAggregator(c *fiber.Ctx) error {
 
 	err = h.svc.UpdateAggregator(db, aggregatorID, req)
 	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) || strings.Contains(strings.ToLower(err.Error()), "not found") {
+			return apperror.New(fiber.StatusNotFound, "error", "aggregator not found", nil, nil)
+		}
 		return apperror.New(fiber.StatusInternalServerError, "error", err.Error(), err, nil)
 	}
 
@@ -599,6 +671,8 @@ func (h *Handler) UpdateAggregator(c *fiber.Ctx) error {
 // @Produce json
 // @Param id path string true "Aggregator ID"
 // @Success 200 {object} AdminAggregatorInfoResponse
+// @Failure 400 {object} apperror.AppError
+// @Failure 404 {object} apperror.AppError
 // @Failure 500 {object} apperror.AppError
 // @Router /admin/aggregators/{id} [get]
 func (h *Handler) GetAggregatorInfo(c *fiber.Ctx) error {
@@ -609,8 +683,15 @@ func (h *Handler) GetAggregatorInfo(c *fiber.Ctx) error {
 	db := dbinit.InitDB(rawDb, false)
 
 	aggregatorID := c.Params("id")
+	if strings.TrimSpace(aggregatorID) == "" {
+		return apperror.New(fiber.StatusBadRequest, "error", "aggregator id is required", nil, nil)
+	}
+
 	info, err := h.svc.GetAggregatorInfo(db, aggregatorID)
 	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) || strings.Contains(strings.ToLower(err.Error()), "not found") {
+			return apperror.New(fiber.StatusNotFound, "error", "aggregator not found", nil, nil)
+		}
 		return apperror.New(fiber.StatusInternalServerError, "error", err.Error(), err, nil)
 	}
 
@@ -642,5 +723,515 @@ func (h *Handler) GetAggregatorInvitations(c *fiber.Ctx) error {
 	}
 
 	rd := utility.BuildSuccessResponse(fiber.StatusOK, "Aggregator invitations retrieved successfully", invitations)
+	return c.Status(fiber.StatusOK).JSON(rd)
+}
+
+// GetBusinessInvoiceDetail godoc
+// @Summary Get Specific Invoice of a Business
+// @Description Retrieve the full details of a specific invoice for a given business by business ID and invoice ID, invoice number, or IRN.
+// @Tags Admin Invoices
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param id path string true "Business ID"
+// @Param invoice_id path string true "Invoice ID, Invoice Number, or IRN"
+// @Success 200 {object} AdminInvoiceDetailResponseDto "Invoice details retrieved successfully"
+// @Failure 400 {object} apperror.AppError "Bad request"
+// @Failure 401 {object} apperror.AppError "Unauthorized"
+// @Failure 404 {object} apperror.AppError "Invoice or business not found"
+// @Failure 500 {object} apperror.AppError "Internal server error"
+// @Router /admin/businesses/invoices/{id}/{invoice_id} [get]
+func (h *Handler) GetBusinessInvoiceDetail(c *fiber.Ctx) error {
+	rawDb, err := middleware.GetDatabase(c)
+	if err != nil {
+		return apperror.New(fiber.StatusInternalServerError, "error", err.Error(), err, nil)
+	}
+	db := dbinit.InitDB(rawDb, false)
+
+	businessID := c.Params("id")
+	invoiceID := c.Params("invoice_id")
+	if businessID == "" || invoiceID == "" {
+		return apperror.New(fiber.StatusBadRequest, "error", "business id and invoice id are required", nil, nil)
+	}
+
+	invoice, err := h.svc.GetBusinessInvoiceDetail(db, businessID, invoiceID)
+	if err != nil {
+		return apperror.New(fiber.StatusNotFound, "error", err.Error(), err, nil)
+	}
+
+	rd := utility.BuildSuccessResponse(fiber.StatusOK, "Invoice details retrieved successfully", invoice)
+	return c.Status(fiber.StatusOK).JSON(rd)
+}
+
+// DownloadInvoice godoc
+// @Summary Download Invoice
+// @Description Download decrypted invoice as PDF/data by Invoice ID, Invoice Number, or IRN.
+// @Tags Admin Invoices
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param id path string true "Invoice ID, Invoice Number, or IRN"
+// @Param is_sandbox query bool false "Force query sandbox environment"
+// @Success 200 {object} AdminDownloadInvoiceResponseDto "Invoice downloaded successfully"
+// @Failure 400 {object} apperror.AppError "Bad request"
+// @Failure 401 {object} apperror.AppError "Unauthorized"
+// @Failure 404 {object} apperror.AppError "Invoice not found"
+// @Failure 500 {object} apperror.AppError "Internal server error"
+// @Router /admin/invoices/download/{id} [get]
+func (h *Handler) DownloadInvoice(c *fiber.Ctx) error {
+	claims, ok := c.Locals("adminClaims").(*middleware.AdminDataClaims)
+	if !ok {
+		return apperror.New(fiber.StatusUnauthorized, "error", "Unauthorized", nil, nil)
+	}
+
+	rawDb, err := middleware.GetDatabase(c)
+	if err != nil {
+		return apperror.New(fiber.StatusInternalServerError, "error", err.Error(), err, nil)
+	}
+	db := dbinit.InitDB(rawDb, false)
+
+	identifier := c.Params("id")
+	if identifier == "" {
+		return apperror.New(fiber.StatusBadRequest, "error", "invoice identifier is required", nil, nil)
+	}
+
+	isSandbox := claims.IsSandbox
+	if querySandbox := c.Query("is_sandbox"); querySandbox != "" {
+		if parsed, err := strconv.ParseBool(querySandbox); err == nil {
+			isSandbox = parsed
+		}
+	}
+
+	respData, errDetails, err := h.svc.DownloadInvoice(db, identifier, isSandbox)
+	if err != nil {
+		return apperror.New(fiber.StatusBadRequest, "error", err.Error(), errDetails, nil)
+	}
+
+	h.logger.Info("Invoice downloaded successfully by admin", "identifier", identifier)
+	rd := utility.BuildSuccessResponse(fiber.StatusOK, "Invoice downloaded successfully", respData)
+	return c.Status(fiber.StatusOK).JSON(rd)
+}
+
+// @Summary Retrieve Subscriptions
+// @Description Retrieve a paginated list of subscriptions with status, expiration tracking, business and aggregator details
+// @Tags Admin Subscriptions
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param page query int false "Page number" default(1)
+// @Param page_size query int false "Items per page" default(10)
+// @Param status query string false "Filter by status: active, expiring_soon, expired, all" default(all)
+// @Param expiring_days query int false "Filter subscriptions expiring within N days"
+// @Param search query string false "Search by business name, email, company, aggregator, or plan"
+// @Param business_id query string false "Filter by business ID"
+// @Param aggregator_id query string false "Filter by aggregator ID"
+// @Param plan_id query string false "Filter by plan ID"
+// @Success 200 {object} AdminSubscriptionListResponseDto "Subscriptions retrieved successfully"
+// @Failure 401 {object} apperror.AppError "Unauthorized"
+// @Failure 500 {object} apperror.AppError "Internal server error"
+// @Router /admin/subscriptions [get]
+func (h *Handler) GetSubscriptions(c *fiber.Ctx) error {
+	rawDb, err := middleware.GetDatabase(c)
+	if err != nil {
+		return apperror.New(fiber.StatusInternalServerError, "error", err.Error(), err, nil)
+	}
+	db := dbinit.InitDB(rawDb, false)
+
+	page, _ := strconv.Atoi(c.Query("page", "1"))
+	if page < 1 {
+		page = 1
+	}
+	pageSize, _ := strconv.Atoi(c.Query("page_size", "10"))
+	if pageSize < 1 || pageSize > 100 {
+		pageSize = 10
+	}
+
+	expiringDays, _ := strconv.Atoi(c.Query("expiring_days", "0"))
+
+	filter := repositories.AdminSubscriptionFilter{
+		Status:       c.Query("status", "all"),
+		ExpiringDays: expiringDays,
+		Search:       c.Query("search", ""),
+		BusinessID:   c.Query("business_id", ""),
+		AggregatorID: c.Query("aggregator_id", ""),
+		PlanID:       c.Query("plan_id", ""),
+	}
+
+	subscriptions, pagination, err := h.svc.GetSubscriptions(db, filter, page, pageSize)
+	if err != nil {
+		return apperror.New(fiber.StatusInternalServerError, "error", "Failed to retrieve subscriptions", err, nil)
+	}
+
+	rd := utility.BuildSuccessResponse(fiber.StatusOK, "Subscriptions retrieved successfully", subscriptions)
+	rd.Pagination = pagination
+	return c.Status(fiber.StatusOK).JSON(rd)
+}
+
+// @Summary Retrieve Subscription Details
+// @Description Retrieve details of a single subscription including reminder logs and transaction history
+// @Tags Admin Subscriptions
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param id path string true "Subscription ID"
+// @Success 200 {object} AdminSubscriptionDetailResponseDto "Subscription retrieved successfully"
+// @Failure 401 {object} apperror.AppError "Unauthorized"
+// @Failure 404 {object} apperror.AppError "Subscription not found"
+// @Failure 500 {object} apperror.AppError "Internal server error"
+// @Router /admin/subscriptions/{id} [get]
+func (h *Handler) GetSubscriptionByID(c *fiber.Ctx) error {
+	rawDb, err := middleware.GetDatabase(c)
+	if err != nil {
+		return apperror.New(fiber.StatusInternalServerError, "error", err.Error(), err, nil)
+	}
+	db := dbinit.InitDB(rawDb, false)
+
+	id := c.Params("id")
+	if id == "" {
+		return apperror.New(fiber.StatusBadRequest, "error", "Subscription ID is required", nil, nil)
+	}
+
+	detail, err := h.svc.GetSubscriptionByID(db, id)
+	if err != nil {
+		return apperror.New(fiber.StatusNotFound, "error", err.Error(), err, nil)
+	}
+
+	rd := utility.BuildSuccessResponse(fiber.StatusOK, "Subscription details retrieved successfully", detail)
+	return c.Status(fiber.StatusOK).JSON(rd)
+}
+
+// @Summary Subscription Statistics & Expiration Overview
+// @Description Retrieve subscription metrics including active, expired, and upcoming expirations in 3, 7, and 14 days
+// @Tags Admin Subscriptions
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Success 200 {object} AdminSubscriptionStatsResponseDto "Subscription stats retrieved successfully"
+// @Failure 401 {object} apperror.AppError "Unauthorized"
+// @Failure 500 {object} apperror.AppError "Internal server error"
+// @Router /admin/subscriptions/stats [get]
+func (h *Handler) GetSubscriptionStats(c *fiber.Ctx) error {
+	rawDb, err := middleware.GetDatabase(c)
+	if err != nil {
+		return apperror.New(fiber.StatusInternalServerError, "error", err.Error(), err, nil)
+	}
+	db := dbinit.InitDB(rawDb, false)
+
+	stats, err := h.svc.GetSubscriptionStats(db)
+	if err != nil {
+		return apperror.New(fiber.StatusInternalServerError, "error", "Failed to retrieve subscription stats", err, nil)
+	}
+
+	rd := utility.BuildSuccessResponse(fiber.StatusOK, "Subscription stats retrieved successfully", stats)
+	return c.Status(fiber.StatusOK).JSON(rd)
+}
+
+// @Summary List Subscription Plans
+// @Description Retrieve all subscription plans with active and total subscriber counts
+// @Tags Admin Subscription Plans
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Success 200 {object} AdminPlanListResponseDto "Subscription plans retrieved successfully"
+// @Failure 401 {object} apperror.AppError "Unauthorized"
+// @Failure 500 {object} apperror.AppError "Internal server error"
+// @Router /admin/plans [get]
+func (h *Handler) GetSubscriptionPlans(c *fiber.Ctx) error {
+	rawDb, err := middleware.GetDatabase(c)
+	if err != nil {
+		return apperror.New(fiber.StatusInternalServerError, "error", err.Error(), err, nil)
+	}
+	db := dbinit.InitDB(rawDb, false)
+
+	plans, err := h.svc.GetSubscriptionPlans(db)
+	if err != nil {
+		return apperror.New(fiber.StatusInternalServerError, "error", "Failed to retrieve subscription plans", err, nil)
+	}
+
+	rd := utility.BuildSuccessResponse(fiber.StatusOK, "Subscription plans retrieved successfully", plans)
+	return c.Status(fiber.StatusOK).JSON(rd)
+}
+
+// @Summary Retrieve Subscription Plan Details
+// @Description Retrieve details of a single subscription plan by ID
+// @Tags Admin Subscription Plans
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param id path string true "Plan ID"
+// @Success 200 {object} AdminPlanDetailResponseDto "Subscription plan retrieved successfully"
+// @Failure 401 {object} apperror.AppError "Unauthorized"
+// @Failure 404 {object} apperror.AppError "Plan not found"
+// @Failure 500 {object} apperror.AppError "Internal server error"
+// @Router /admin/plans/{id} [get]
+func (h *Handler) GetSubscriptionPlanByID(c *fiber.Ctx) error {
+	rawDb, err := middleware.GetDatabase(c)
+	if err != nil {
+		return apperror.New(fiber.StatusInternalServerError, "error", err.Error(), err, nil)
+	}
+	db := dbinit.InitDB(rawDb, false)
+
+	id := c.Params("id")
+	if strings.TrimSpace(id) == "" {
+		return apperror.New(fiber.StatusBadRequest, "error", "Plan ID is required", nil, nil)
+	}
+
+	plan, err := h.svc.GetSubscriptionPlanByID(db, id)
+	if err != nil {
+		return apperror.New(fiber.StatusNotFound, "error", err.Error(), err, nil)
+	}
+
+	rd := utility.BuildSuccessResponse(fiber.StatusOK, "Subscription plan retrieved successfully", plan)
+	return c.Status(fiber.StatusOK).JSON(rd)
+}
+
+// @Summary Create Subscription Plan
+// @Description Exclusive to Admin. Creates a new subscription plan with pricing, quota, and reminder intervals
+// @Tags Admin Subscription Plans
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param data body AdminCreatePlanDto true "Plan creation payload"
+// @Success 201 {object} AdminPlanDetailResponseDto "Subscription plan created successfully"
+// @Failure 400 {object} apperror.AppError "Bad request"
+// @Failure 401 {object} apperror.AppError "Unauthorized"
+// @Failure 422 {object} entities.Response "Validation error"
+// @Failure 500 {object} apperror.AppError "Internal server error"
+// @Router /admin/plans [post]
+func (h *Handler) CreateSubscriptionPlan(c *fiber.Ctx) error {
+	var req AdminCreatePlanDto
+	if err := c.BodyParser(&req); err != nil {
+		return apperror.New(fiber.StatusBadRequest, "error", "Failed to parse request body", err, nil)
+	}
+
+	if err := h.validator.Struct(&req); err != nil {
+		rd := utility.BuildErrorResponse(fiber.StatusUnprocessableEntity, "error", "Validation failed", utility.ValidationResponse(err, h.validator), nil)
+		return c.Status(fiber.StatusUnprocessableEntity).JSON(rd)
+	}
+
+	rawDb, err := middleware.GetDatabase(c)
+	if err != nil {
+		return apperror.New(fiber.StatusInternalServerError, "error", err.Error(), err, nil)
+	}
+	db := dbinit.InitDB(rawDb, false)
+
+	plan, err := h.svc.CreateSubscriptionPlan(db, req)
+	if err != nil {
+		return apperror.New(fiber.StatusBadRequest, "error", err.Error(), err, nil)
+	}
+
+	rd := utility.BuildSuccessResponse(fiber.StatusCreated, "Subscription plan created successfully", plan)
+	return c.Status(fiber.StatusCreated).JSON(rd)
+}
+
+// @Summary Update Subscription Plan
+// @Description Updates plan details (name, amount, quota, cycle, reminder intervals, status)
+// @Tags Admin Subscription Plans
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param id path string true "Plan ID"
+// @Param data body AdminUpdatePlanDto true "Plan update payload"
+// @Success 200 {object} AdminPlanDetailResponseDto "Subscription plan updated successfully"
+// @Failure 400 {object} apperror.AppError "Bad request"
+// @Failure 401 {object} apperror.AppError "Unauthorized"
+// @Failure 404 {object} apperror.AppError "Plan not found"
+// @Failure 500 {object} apperror.AppError "Internal server error"
+// @Router /admin/plans/{id} [patch]
+func (h *Handler) UpdateSubscriptionPlan(c *fiber.Ctx) error {
+	id := c.Params("id")
+	if strings.TrimSpace(id) == "" {
+		return apperror.New(fiber.StatusBadRequest, "error", "Plan ID is required", nil, nil)
+	}
+
+	var req AdminUpdatePlanDto
+	if err := c.BodyParser(&req); err != nil {
+		return apperror.New(fiber.StatusBadRequest, "error", "Failed to parse request body", err, nil)
+	}
+
+	if err := h.validator.Struct(&req); err != nil {
+		rd := utility.BuildErrorResponse(fiber.StatusUnprocessableEntity, "error", "Validation failed", utility.ValidationResponse(err, h.validator), nil)
+		return c.Status(fiber.StatusUnprocessableEntity).JSON(rd)
+	}
+
+	rawDb, err := middleware.GetDatabase(c)
+	if err != nil {
+		return apperror.New(fiber.StatusInternalServerError, "error", err.Error(), err, nil)
+	}
+	db := dbinit.InitDB(rawDb, false)
+
+	plan, err := h.svc.UpdateSubscriptionPlan(db, id, req)
+	if err != nil {
+		return apperror.New(fiber.StatusBadRequest, "error", err.Error(), err, nil)
+	}
+
+	rd := utility.BuildSuccessResponse(fiber.StatusOK, "Subscription plan updated successfully", plan)
+	return c.Status(fiber.StatusOK).JSON(rd)
+}
+
+// @Summary Toggle Plan Status (Activate/Deactivate)
+// @Description Activates or deactivates a subscription plan
+// @Tags Admin Subscription Plans
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param id path string true "Plan ID"
+// @Success 200 {object} entities.Response "Subscription plan status updated successfully"
+// @Failure 400 {object} apperror.AppError "Bad request"
+// @Failure 401 {object} apperror.AppError "Unauthorized"
+// @Failure 404 {object} apperror.AppError "Plan not found"
+// @Failure 500 {object} apperror.AppError "Internal server error"
+// @Router /admin/plans/status/{id} [patch]
+func (h *Handler) ToggleSubscriptionPlanStatus(c *fiber.Ctx) error {
+	id := c.Params("id")
+	if strings.TrimSpace(id) == "" {
+		return apperror.New(fiber.StatusBadRequest, "error", "Plan ID is required", nil, nil)
+	}
+
+	rawDb, err := middleware.GetDatabase(c)
+	if err != nil {
+		return apperror.New(fiber.StatusInternalServerError, "error", err.Error(), err, nil)
+	}
+	db := dbinit.InitDB(rawDb, false)
+
+	action, err := h.svc.ToggleSubscriptionPlanStatus(db, id)
+	if err != nil {
+		return apperror.New(fiber.StatusBadRequest, "error", err.Error(), err, nil)
+	}
+
+	rd := utility.BuildSuccessResponse(fiber.StatusOK, fmt.Sprintf("Subscription plan %s successfully", action), nil)
+	return c.Status(fiber.StatusOK).JSON(rd)
+}
+
+// @Summary Delete Subscription Plan
+// @Description Deletes a subscription plan if no active subscriptions are running on it
+// @Tags Admin Subscription Plans
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param id path string true "Plan ID"
+// @Param force query bool false "Force delete even if active subscriptions exist"
+// @Success 200 {object} entities.Response "Subscription plan deleted successfully"
+// @Failure 400 {object} apperror.AppError "Cannot delete plan with active subscriptions"
+// @Failure 401 {object} apperror.AppError "Unauthorized"
+// @Failure 404 {object} apperror.AppError "Plan not found"
+// @Failure 500 {object} apperror.AppError "Internal server error"
+// @Router /admin/plans/{id} [delete]
+func (h *Handler) DeleteSubscriptionPlan(c *fiber.Ctx) error {
+	id := c.Params("id")
+	if strings.TrimSpace(id) == "" {
+		return apperror.New(fiber.StatusBadRequest, "error", "Plan ID is required", nil, nil)
+	}
+
+	force, _ := strconv.ParseBool(c.Query("force"))
+
+	rawDb, err := middleware.GetDatabase(c)
+	if err != nil {
+		return apperror.New(fiber.StatusInternalServerError, "error", err.Error(), err, nil)
+	}
+	db := dbinit.InitDB(rawDb, false)
+
+	if err := h.svc.DeleteSubscriptionPlan(db, id, force); err != nil {
+		return apperror.New(fiber.StatusBadRequest, "error", err.Error(), err, nil)
+	}
+
+	rd := utility.BuildSuccessResponse(fiber.StatusOK, "Subscription plan deleted successfully", nil)
+	return c.Status(fiber.StatusOK).JSON(rd)
+}
+
+// @Summary Manually Subscribe Business (Offline Payment)
+// @Description Super Admin only. Records an offline payment (e.g. bank transfer) and activates the business subscription.
+// @Description If the business already has an active subscription, the new cycle is added to the current expiry and unused invoices carry over.
+// @Description The business must be managed by an aggregator. payment_reference must be unique.
+// @Tags Admin Subscriptions
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param data body AdminManualSubscribeDto true "Offline payment details"
+// @Success 201 {object} AdminManualSubscribeResponseDto "Subscription activated successfully"
+// @Failure 400 {object} apperror.AppError "Bad request"
+// @Failure 401 {object} apperror.AppError "Unauthorized"
+// @Failure 403 {object} apperror.AppError "Forbidden: Super Admin only"
+// @Failure 404 {object} apperror.AppError "Business or plan not found"
+// @Failure 409 {object} apperror.AppError "Payment reference already recorded"
+// @Failure 422 {object} entities.Response "Validation error"
+// @Failure 500 {object} apperror.AppError "Internal server error"
+// @Router /admin/subscriptions [post]
+func (h *Handler) ManualSubscribeBusiness(c *fiber.Ctx) error {
+	var req AdminManualSubscribeDto
+	if err := c.BodyParser(&req); err != nil {
+		return apperror.New(fiber.StatusBadRequest, "error", "Failed to parse request body", err, nil)
+	}
+
+	if err := h.validator.Struct(&req); err != nil {
+		rd := utility.BuildErrorResponse(fiber.StatusUnprocessableEntity, "error", "Validation failed", utility.ValidationResponse(err, h.validator), nil)
+		return c.Status(fiber.StatusUnprocessableEntity).JSON(rd)
+	}
+
+	claims, ok := c.Locals("adminClaims").(*middleware.AdminDataClaims)
+	if !ok || claims == nil {
+		return apperror.New(fiber.StatusUnauthorized, "error", "Unauthorized", nil, nil)
+	}
+
+	rawDb, err := middleware.GetDatabase(c)
+	if err != nil {
+		return apperror.New(fiber.StatusInternalServerError, "error", err.Error(), err, nil)
+	}
+	db := dbinit.InitDB(rawDb, false)
+
+	data, status, err := h.svc.ManualSubscribeBusiness(db, req, claims.ID, claims.Email)
+	if err != nil {
+		return apperror.New(status, "error", err.Error(), err, nil)
+	}
+
+	message := "Subscription activated successfully"
+	if data.Renewed {
+		message = "Subscription extended successfully"
+	}
+
+	rd := utility.BuildSuccessResponse(fiber.StatusCreated, message, nil)
+	return c.Status(fiber.StatusCreated).JSON(rd)
+}
+
+// @Summary Get Direct Subscription Enforcement Status
+// @Description Super Admin only. Retrieves whether direct businesses are required to have active subscriptions to upload invoices
+// @Tags Admin Subscriptions
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Success 200 {object} SubscriptionEnforcementResponseDto "Enforcement status retrieved successfully"
+// @Failure 401 {object} apperror.AppError "Unauthorized"
+// @Failure 403 {object} apperror.AppError "Forbidden: Super Admin only"
+// @Router /admin/subscriptions/enforcement [get]
+func (h *Handler) GetSubscriptionEnforcement(c *fiber.Ctx) error {
+	rd := utility.BuildSuccessResponse(fiber.StatusOK, "Enforcement setting retrieved successfully", SubscriptionEnforcementDto{
+		EnforceDirectSubscriptions: subscription.IsDirectSubscriptionEnforced(),
+	})
+	return c.Status(fiber.StatusOK).JSON(rd)
+}
+
+// @Summary Toggle Direct Subscription Enforcement
+// @Description Super Admin only. Enables or disables subscription enforcement on direct invoice uploads
+// @Tags Admin Subscriptions
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param data body SubscriptionEnforcementDto true "Enforcement toggle payload"
+// @Success 200 {object} SubscriptionEnforcementResponseDto "Enforcement status updated successfully"
+// @Failure 400 {object} apperror.AppError "Bad request"
+// @Failure 401 {object} apperror.AppError "Unauthorized"
+// @Failure 403 {object} apperror.AppError "Forbidden: Super Admin only"
+// @Router /admin/subscriptions/enforcement [patch]
+func (h *Handler) UpdateSubscriptionEnforcement(c *fiber.Ctx) error {
+	var req SubscriptionEnforcementDto
+	if err := c.BodyParser(&req); err != nil {
+		return apperror.New(fiber.StatusBadRequest, "error", "Failed to parse request body", err, nil)
+	}
+
+	subscription.SetDirectSubscriptionEnforced(req.EnforceDirectSubscriptions)
+
+	rd := utility.BuildSuccessResponse(fiber.StatusOK, "Enforcement setting updated successfully", SubscriptionEnforcementDto{
+		EnforceDirectSubscriptions: subscription.IsDirectSubscriptionEnforced(),
+	})
 	return c.Status(fiber.StatusOK).JSON(rd)
 }

@@ -8,9 +8,11 @@ import (
 	"einvoice-access-point/internal/utility"
 	"io"
 	"net/http"
+	"strconv"
 
 	"github.com/go-playground/validator/v10"
 	"github.com/gofiber/fiber/v2"
+	"gorm.io/gorm"
 )
 
 type Handler struct {
@@ -52,6 +54,41 @@ func (h *Handler) GetAllBusiness(c *fiber.Ctx) error {
 	}
 
 	rd := utility.BuildSuccessResponse(http.StatusOK, "businesses gotten successfully", businesses)
+	return c.Status(fiber.StatusOK).JSON(rd)
+}
+
+// @Summary      Get All Businesses (Simple & Unauthenticated)
+// @Description  Retrieve an unpaginated list of all businesses with id, business_name, and business_id
+// @Tags         Business
+// @Accept       json
+// @Produce      json
+// @Param        is_sandbox query bool false "Query sandbox database"
+// @Success      200 {object} BusinessSimpleListResponseDto "Businesses retrieved successfully"
+// @Failure      500 {object} apperror.AppError "Internal server error"
+// @Router       /business/all [get]
+func (h *Handler) GetAllBusinessesSimple(c *fiber.Ctx) error {
+	isSandbox := false
+	if sandboxQuery := c.Query("is_sandbox"); sandboxQuery != "" {
+		if parsed, err := strconv.ParseBool(sandboxQuery); err == nil {
+			isSandbox = parsed
+		}
+	}
+
+	var rawDb *gorm.DB
+	if isSandbox && h.TestDB != nil {
+		rawDb = h.TestDB.Postgresql.DB()
+	} else if h.Db != nil {
+		rawDb = h.Db.Postgresql.DB()
+	}
+
+	db := dbinit.InitDB(rawDb, false)
+
+	businesses, err := h.svc.GetAllBusinessesSimple(db)
+	if err != nil {
+		return apperror.New(fiber.StatusInternalServerError, "error", err.Error(), err, nil)
+	}
+
+	rd := utility.BuildSuccessResponse(fiber.StatusOK, "Businesses retrieved successfully", businesses)
 	return c.Status(fiber.StatusOK).JSON(rd)
 }
 
@@ -125,7 +162,9 @@ func (h *Handler) UpdateBusinessProfile(c *fiber.Ctx) error {
 		return apperror.New(http.StatusBadRequest, "error", err.Error(), err, nil)
 	}
 
-	h.svc.UpdateBusinessDetails(db, *businessData, req)
+	if err := h.svc.UpdateBusinessDetails(db, *businessData, req); err != nil {
+		return apperror.New(fiber.StatusInternalServerError, "error", "Failed to update business profile", err, nil)
+	}
 
 	rd := utility.BuildSuccessResponse(http.StatusOK, "business profile updated successfully", nil)
 	return c.Status(http.StatusOK).JSON(rd)
@@ -186,4 +225,79 @@ func (h *Handler) UploadIRNSigningKeys(c *fiber.Ctx) error {
 		"irn_signing_configured": true,
 	})
 	return c.Status(http.StatusOK).JSON(rd)
+}
+
+// GetNotificationPreferences godoc
+// @Summary      Get Business Notification Preferences
+// @Description  Retrieve the email notification preferences for the authenticated business
+// @Tags         Business
+// @Accept       json
+// @Produce      json
+// @Security     BearerAuth
+// @Success      200 {object} NotificationPreferenceResponseDto "Notification preferences retrieved successfully"
+// @Failure      401 {object} entities.Response "Unauthorized"
+// @Failure      500 {object} entities.Response "Internal server error"
+// @Router       /business/notification-preferences [get]
+func (h *Handler) GetNotificationPreferences(c *fiber.Ctx) error {
+	userDetails, err := middleware.GetUserDetails(c)
+	if err != nil {
+		return apperror.New(fiber.StatusUnauthorized, "error", "Unauthorized", err, nil)
+	}
+
+	db, err := middleware.GetDatabase(c)
+	if err != nil {
+		return apperror.New(fiber.StatusInternalServerError, "error", err.Error(), err, nil)
+	}
+
+	prefs, err := h.svc.GetNotificationPreferences(db, userDetails.ID)
+	if err != nil {
+		return apperror.New(fiber.StatusInternalServerError, "error", err.Error(), err, nil)
+	}
+
+	rd := utility.BuildSuccessResponse(fiber.StatusOK, "notification preferences retrieved successfully", prefs)
+	return c.Status(fiber.StatusOK).JSON(rd)
+}
+
+// UpdateNotificationPreferences godoc
+// @Summary      Update Business Notification Preferences
+// @Description  Configure email notification preferences for the authenticated business
+// @Tags         Business
+// @Accept       json
+// @Produce      json
+// @Security     BearerAuth
+// @Param        data body UpdateNotificationPreferenceDto true "Notification preferences payload"
+// @Success      200 {object} NotificationPreferenceResponseDto "Notification preferences updated successfully"
+// @Failure      400 {object} entities.Response "Bad request"
+// @Failure      401 {object} entities.Response "Unauthorized"
+// @Failure      422 {object} entities.Response "Validation failed"
+// @Failure      500 {object} entities.Response "Internal server error"
+// @Router       /business/notification-preferences [patch]
+func (h *Handler) UpdateNotificationPreferences(c *fiber.Ctx) error {
+	userDetails, err := middleware.GetUserDetails(c)
+	if err != nil {
+		return apperror.New(fiber.StatusUnauthorized, "error", "Unauthorized", err, nil)
+	}
+
+	db, err := middleware.GetDatabase(c)
+	if err != nil {
+		return apperror.New(fiber.StatusInternalServerError, "error", err.Error(), err, nil)
+	}
+
+	var req UpdateNotificationPreferenceDto
+	if err := c.BodyParser(&req); err != nil {
+		return apperror.New(fiber.StatusBadRequest, "error", "Failed to parse request body", err, nil)
+	}
+
+	if err := h.Validator.Struct(&req); err != nil {
+		rd := utility.BuildErrorResponse(fiber.StatusUnprocessableEntity, "error", "Validation failed", utility.ValidationResponse(err, h.Validator), nil)
+		return c.Status(fiber.StatusUnprocessableEntity).JSON(rd)
+	}
+
+	prefs, err := h.svc.UpdateNotificationPreferences(db, userDetails.ID, req)
+	if err != nil {
+		return apperror.New(fiber.StatusInternalServerError, "error", err.Error(), err, nil)
+	}
+
+	rd := utility.BuildSuccessResponse(fiber.StatusOK, "notification preferences updated successfully", prefs)
+	return c.Status(fiber.StatusOK).JSON(rd)
 }

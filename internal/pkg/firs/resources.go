@@ -25,7 +25,7 @@ func GetInvoiceTypes() (*utility.Response, error) {
 func GetPaymentMeans() (*utility.Response, error) {
 	var (
 		configs = config.GetConfig()
-		apiURL  = fmt.Sprintf("%v/invoice/resources/payment_means", configs.Firs.FirsApiUrl)
+		apiURL  = fmt.Sprintf("%v/invoice/resources/payment-means", configs.Firs.FirsApiUrl)
 	)
 
 	config := utility.RequestConfig{
@@ -131,6 +131,21 @@ func GetStates() (*utility.Response, error) {
 	var (
 		configs = config.GetConfig()
 		apiURL  = fmt.Sprintf("%v/invoice/resources/states", configs.Firs.FirsApiUrl)
+	)
+
+	config := utility.RequestConfig{
+		URL: apiURL,
+	}
+
+	theResp := &firs_models.FirsResponse{}
+
+	return utility.GetRequest(utility.DefaultHTTPClient, config, theResp)
+}
+
+func GetInvoiceQuantityCodes() (*utility.Response, error) {
+	var (
+		configs = config.GetConfig()
+		apiURL  = fmt.Sprintf("%v/invoice/resources/invoice-quantity-codes", configs.Firs.FirsApiUrl)
 	)
 
 	config := utility.RequestConfig{

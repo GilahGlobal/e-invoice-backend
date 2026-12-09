@@ -1,4 +1,3 @@
-basePath: /api/v1
 definitions:
   admin.AdminAggregatorInfoResponse:
     properties:
@@ -191,6 +190,29 @@ definitions:
       status_code:
         type: integer
     type: object
+  admin.AdminBusinessInfoResponse:
+    properties:
+      data:
+        $ref: '#/definitions/admin.AdminBusinessInfoResponseDto'
+      error: {}
+      extra: {}
+      message:
+        type: string
+      name:
+        type: string
+      pagination: {}
+      status:
+        type: string
+      status_code:
+        type: integer
+    type: object
+  admin.AdminBusinessInfoResponseDto:
+    properties:
+      aggregator:
+        $ref: '#/definitions/admin.AdminAggregatorResponseDto'
+      business:
+        $ref: '#/definitions/admin.AdminBusinessResponseDto'
+    type: object
   admin.AdminBusinessListResponseDto:
     properties:
       data:
@@ -212,6 +234,9 @@ definitions:
     type: object
   admin.AdminBusinessResponseDto:
     properties:
+      aggregator_id:
+        example: 8c596cb2-ac83-489a-bb00-10e0d83c0510
+        type: string
       bmp_upload_selected:
         example: true
         type: boolean
@@ -233,6 +258,9 @@ definitions:
       industry:
         example: string
         type: string
+      is_aggregator:
+        example: false
+        type: boolean
       last_invoice_uploaded_at:
         example: "2023-10-12T07:20:50.52Z"
         type: string
@@ -327,6 +355,33 @@ definitions:
     - email
     - tin
     type: object
+  admin.AdminCreatePlanDto:
+    properties:
+      amount:
+        example: 120000
+        type: number
+      billing_cycle:
+        example: 365
+        type: integer
+      is_active:
+        example: true
+        type: boolean
+      name:
+        example: Enterprise Annual
+        type: string
+      reminder_days_before:
+        items:
+          type: integer
+        type: array
+      total_invoices:
+        example: 5000
+        type: integer
+    required:
+    - amount
+    - billing_cycle
+    - name
+    - total_invoices
+    type: object
   admin.AdminDailyInvoiceStatsDto:
     properties:
       date:
@@ -340,6 +395,39 @@ definitions:
         type: integer
       success_invoices:
         example: 0
+        type: integer
+    type: object
+  admin.AdminDownloadInvoiceResponseDto:
+    properties:
+      data:
+        example: JVBERi0xLjQKJ...
+        type: string
+      error: {}
+      extra: {}
+      message:
+        type: string
+      name:
+        type: string
+      pagination: {}
+      status:
+        type: string
+      status_code:
+        type: integer
+    type: object
+  admin.AdminInvoiceDetailResponseDto:
+    properties:
+      data:
+        $ref: '#/definitions/entities.Invoice'
+      error: {}
+      extra: {}
+      message:
+        type: string
+      name:
+        type: string
+      pagination: {}
+      status:
+        type: string
+      status_code:
         type: integer
     type: object
   admin.AdminInvoiceListResponseDto:
@@ -401,6 +489,56 @@ definitions:
       data:
         $ref: '#/definitions/admin.AdminResponse'
     type: object
+  admin.AdminManualSubscribeDto:
+    properties:
+      amount_paid:
+        example: 120000
+        type: number
+      business_id:
+        example: 8e2fde82-5ab0-4f1b-ba5e-6f50f831daa9
+        type: string
+      notes:
+        example: Transfer confirmed by finance
+        maxLength: 500
+        type: string
+      payment_date:
+        example: "2026-11-15"
+        type: string
+      payment_method:
+        enum:
+        - bank_transfer
+        - cash
+        - cheque
+        - other
+        example: bank_transfer
+        type: string
+      payment_reference:
+        example: GTB-TRF-889201
+        maxLength: 100
+        type: string
+      plan_id:
+        example: 223f3eba-f611-4b8c-94e3-993b0201fa3f
+        type: string
+      send_receipt:
+        example: true
+        type: boolean
+    required:
+    - business_id
+    - payment_reference
+    - plan_id
+    type: object
+  admin.AdminManualSubscribeResponseDto:
+    properties:
+      message:
+        example: Subscription activated successfully
+        type: string
+      status:
+        example: success
+        type: string
+      status_code:
+        example: 201
+        type: integer
+    type: object
   admin.AdminOverviewStatsDto:
     properties:
       failed_invoices:
@@ -441,6 +579,77 @@ definitions:
       status_code:
         type: integer
     type: object
+  admin.AdminPlanDetailResponseDto:
+    properties:
+      data:
+        $ref: '#/definitions/admin.AdminPlanResponseDto'
+      error: {}
+      extra: {}
+      message:
+        type: string
+      name:
+        type: string
+      pagination: {}
+      status:
+        type: string
+      status_code:
+        type: integer
+    type: object
+  admin.AdminPlanListResponseDto:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/admin.AdminPlanResponseDto'
+        type: array
+      error: {}
+      extra: {}
+      message:
+        type: string
+      name:
+        type: string
+      pagination: {}
+      status:
+        type: string
+      status_code:
+        type: integer
+    type: object
+  admin.AdminPlanResponseDto:
+    properties:
+      active_subscribers_count:
+        example: 42
+        type: integer
+      amount:
+        example: 120000
+        type: number
+      billing_cycle:
+        example: 365
+        type: integer
+      created_at:
+        example: "2026-10-01T00:00:00Z"
+        type: string
+      id:
+        example: 123e4567-e89b-12d3-a456-426614174000
+        type: string
+      is_active:
+        example: true
+        type: boolean
+      name:
+        example: Enterprise Annual
+        type: string
+      reminder_days_before:
+        items:
+          type: integer
+        type: array
+      total_invoices:
+        example: 5000
+        type: integer
+      total_subscribers_count:
+        example: 58
+        type: integer
+      updated_at:
+        example: "2026-11-10T12:00:00Z"
+        type: string
+    type: object
   admin.AdminRegisterDto:
     properties:
       email:
@@ -479,6 +688,236 @@ definitions:
       role_id:
         example: 123e4567-e89b-12d3-a456-426614174000
         type: string
+    type: object
+  admin.AdminSubscriptionDetailDto:
+    properties:
+      aggregator_company:
+        example: Partner Corp
+        type: string
+      aggregator_email:
+        example: aggregator@example.com
+        type: string
+      aggregator_id:
+        example: 8c596cb2-ac83-489a-bb00-10e0d83c0510
+        type: string
+      aggregator_name:
+        example: Aggregator Partner
+        type: string
+      business_company:
+        example: Acme Limited
+        type: string
+      business_email:
+        example: business@example.com
+        type: string
+      business_id:
+        example: 123e4567-e89b-12d3-a456-426614174000
+        type: string
+      business_name:
+        example: Acme Corp
+        type: string
+      business_phone:
+        example: "+2348012345678"
+        type: string
+      business_tin:
+        example: 12345678-0001
+        type: string
+      created_at:
+        example: "2026-10-20T00:00:00Z"
+        type: string
+      days_until_expiry:
+        example: 10
+        type: integer
+      id:
+        example: 123e4567-e89b-12d3-a456-426614174000
+        type: string
+      is_active:
+        example: true
+        type: boolean
+      last_reminder_sent_at:
+        example: "2026-11-10T08:00:00Z"
+        type: string
+      next_billing_date:
+        example: "2026-11-20T00:00:00Z"
+        type: string
+      plan:
+        example: Professional
+        type: string
+      plan_id:
+        example: 123e4567-e89b-12d3-a456-426614174000
+        type: string
+      remaining_invoices:
+        example: 450
+        type: integer
+      reminder_logs:
+        items:
+          $ref: '#/definitions/entities.SubscriptionReminderLog'
+        type: array
+      reminders_sent_count:
+        example: 1
+        type: integer
+      status_label:
+        example: active
+        type: string
+      total_invoices:
+        example: 1000
+        type: integer
+      transactions:
+        items:
+          $ref: '#/definitions/entities.Transaction'
+        type: array
+      updated_at:
+        example: "2026-10-20T00:00:00Z"
+        type: string
+      used_invoices:
+        example: 550
+        type: integer
+    type: object
+  admin.AdminSubscriptionDetailResponseDto:
+    properties:
+      data:
+        $ref: '#/definitions/admin.AdminSubscriptionDetailDto'
+      error: {}
+      extra: {}
+      message:
+        type: string
+      name:
+        type: string
+      pagination: {}
+      status:
+        type: string
+      status_code:
+        type: integer
+    type: object
+  admin.AdminSubscriptionListResponseDto:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/admin.AdminSubscriptionResponseDto'
+        type: array
+      error: {}
+      extra: {}
+      message:
+        type: string
+      name:
+        type: string
+      pagination:
+        $ref: '#/definitions/database.PaginationResponse'
+      status:
+        type: string
+      status_code:
+        type: integer
+    type: object
+  admin.AdminSubscriptionResponseDto:
+    properties:
+      aggregator_company:
+        example: Partner Corp
+        type: string
+      aggregator_email:
+        example: aggregator@example.com
+        type: string
+      aggregator_id:
+        example: 8c596cb2-ac83-489a-bb00-10e0d83c0510
+        type: string
+      aggregator_name:
+        example: Aggregator Partner
+        type: string
+      business_company:
+        example: Acme Limited
+        type: string
+      business_email:
+        example: business@example.com
+        type: string
+      business_id:
+        example: 123e4567-e89b-12d3-a456-426614174000
+        type: string
+      business_name:
+        example: Acme Corp
+        type: string
+      business_phone:
+        example: "+2348012345678"
+        type: string
+      business_tin:
+        example: 12345678-0001
+        type: string
+      created_at:
+        example: "2026-10-20T00:00:00Z"
+        type: string
+      days_until_expiry:
+        example: 10
+        type: integer
+      id:
+        example: 123e4567-e89b-12d3-a456-426614174000
+        type: string
+      is_active:
+        example: true
+        type: boolean
+      last_reminder_sent_at:
+        example: "2026-11-10T08:00:00Z"
+        type: string
+      next_billing_date:
+        example: "2026-11-20T00:00:00Z"
+        type: string
+      plan:
+        example: Professional
+        type: string
+      plan_id:
+        example: 123e4567-e89b-12d3-a456-426614174000
+        type: string
+      remaining_invoices:
+        example: 450
+        type: integer
+      reminders_sent_count:
+        example: 1
+        type: integer
+      status_label:
+        example: active
+        type: string
+      total_invoices:
+        example: 1000
+        type: integer
+      updated_at:
+        example: "2026-10-20T00:00:00Z"
+        type: string
+      used_invoices:
+        example: 550
+        type: integer
+    type: object
+  admin.AdminSubscriptionStatsDto:
+    properties:
+      active_subscriptions:
+        example: 95
+        type: integer
+      expired_subscriptions:
+        example: 25
+        type: integer
+      expiring_in_3_days:
+        example: 5
+        type: integer
+      expiring_in_7_days:
+        example: 12
+        type: integer
+      expiring_in_14_days:
+        example: 25
+        type: integer
+      total_subscriptions:
+        example: 120
+        type: integer
+    type: object
+  admin.AdminSubscriptionStatsResponseDto:
+    properties:
+      data:
+        $ref: '#/definitions/admin.AdminSubscriptionStatsDto'
+      error: {}
+      extra: {}
+      message:
+        type: string
+      name:
+        type: string
+      pagination: {}
+      status:
+        type: string
+      status_code:
+        type: integer
     type: object
   admin.AdminTransactionDto:
     properties:
@@ -551,6 +990,28 @@ definitions:
       tin:
         example: 12345678-0001
         type: string
+    type: object
+  admin.AdminUpdatePlanDto:
+    properties:
+      amount:
+        example: 120000
+        type: number
+      billing_cycle:
+        example: 365
+        type: integer
+      is_active:
+        example: true
+        type: boolean
+      name:
+        example: Enterprise Annual
+        type: string
+      reminder_days_before:
+        items:
+          type: integer
+        type: array
+      total_invoices:
+        example: 5000
+        type: integer
     type: object
   admin.AggregatorCompanyDto:
     properties:
@@ -1571,6 +2032,36 @@ definitions:
         example: org-123456789
         type: string
     type: object
+  business.BusinessSimpleDto:
+    properties:
+      business_id:
+        example: 4f7ba55f-1c44-4ac4-989e-1d5c3d948c16
+        type: string
+      business_name:
+        example: Acme Corp
+        type: string
+      id:
+        example: e4b7712b-1461-4ae1-aabd-a591ce653b8a
+        type: string
+    type: object
+  business.BusinessSimpleListResponseDto:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/business.BusinessSimpleDto'
+        type: array
+      error: {}
+      extra: {}
+      message:
+        type: string
+      name:
+        type: string
+      pagination: {}
+      status:
+        type: string
+      status_code:
+        type: integer
+    type: object
   business.GetBusinessResponseDto:
     properties:
       acc_status:
@@ -1616,6 +2107,52 @@ definitions:
         example: "2026-01-16T12:30:00Z"
         type: string
     type: object
+  business.NotificationPreferenceDto:
+    properties:
+      bulk_upload_finished:
+        example: true
+        type: boolean
+      business_id:
+        example: 123e4567-e89b-12d3-a456-426614174000
+        type: string
+      created_at:
+        example: "2026-01-16T12:00:00Z"
+        type: string
+      email:
+        example: business@example.com
+        type: string
+      id:
+        example: b2c8f0e7-9b6a-4d1e-bd2a-2d0d6f9f93c7
+        type: string
+      invoice_validation_completed:
+        example: true
+        type: boolean
+      invoice_validation_failed:
+        example: true
+        type: boolean
+      subscription_expiring:
+        example: true
+        type: boolean
+      updated_at:
+        example: "2026-01-16T12:30:00Z"
+        type: string
+    type: object
+  business.NotificationPreferenceResponseDto:
+    properties:
+      data:
+        $ref: '#/definitions/business.NotificationPreferenceDto'
+      error: {}
+      extra: {}
+      message:
+        type: string
+      name:
+        type: string
+      pagination: {}
+      status:
+        type: string
+      status_code:
+        type: integer
+    type: object
   business.PlatformConfigs:
     additionalProperties:
       $ref: '#/definitions/business.AccountingPlatformConfig'
@@ -1643,6 +2180,25 @@ definitions:
       service_id:
         example: 6A2BC898
         type: string
+      tin:
+        example: 12345678-0001
+        maxLength: 20
+        type: string
+    type: object
+  business.UpdateNotificationPreferenceDto:
+    properties:
+      bulk_upload_finished:
+        example: true
+        type: boolean
+      invoice_validation_completed:
+        example: true
+        type: boolean
+      invoice_validation_failed:
+        example: true
+        type: boolean
+      subscription_expiring:
+        example: true
+        type: boolean
     type: object
   business.UploadBusinessIRNSigningKeysDataDto:
     properties:
@@ -1718,8 +2274,36 @@ definitions:
       validation_errors:
         type: object
     type: object
+  entities.CurrencyStatsDto:
+    properties:
+      currency:
+        example: NGN
+        type: string
+      failed_invoices:
+        example: 20
+        type: integer
+      partial_invoices:
+        example: 30
+        type: integer
+      successful_invoices:
+        example: 100
+        type: integer
+      tax_amount:
+        example: 37500
+        type: number
+      total_amount:
+        example: 500000
+        type: number
+      total_invoices:
+        example: 150
+        type: integer
+    type: object
   entities.DailyInvoiceStatsDto:
     properties:
+      currencies:
+        items:
+          $ref: '#/definitions/entities.CurrencyStatsDto'
+        type: array
       date:
         example: "2024-01-01"
         type: string
@@ -1732,6 +2316,8 @@ definitions:
       successful_invoices:
         example: 100
         type: integer
+      total_amount_by_currency:
+        type: object
       total_invoices:
         example: 150
         type: integer
@@ -1756,6 +2342,8 @@ definitions:
         type: string
       irn:
         type: string
+      issue_date:
+        type: string
       payment_status:
         type: string
       platform:
@@ -1769,13 +2357,21 @@ definitions:
         type: string
       status_history:
         type: object
+      tax_amount:
+        type: number
       timestamp:
         type: string
+      total_amount:
+        type: number
       updated_at:
         type: string
     type: object
   entities.InvoiceStatsDto:
     properties:
+      currencies:
+        items:
+          $ref: '#/definitions/entities.CurrencyStatsDto'
+        type: array
       failed_invoices:
         example: 20
         type: integer
@@ -1785,6 +2381,8 @@ definitions:
       successful_invoices:
         example: 100
         type: integer
+      total_amount_by_currency:
+        type: object
       total_invoices:
         example: 150
         type: integer
@@ -1801,6 +2399,8 @@ definitions:
         type: array
       total:
         $ref: '#/definitions/entities.InvoiceStatsDto'
+      total_amount_by_currency:
+        type: object
     type: object
   entities.MinimalInvoiceDTO:
     properties:
@@ -1813,6 +2413,8 @@ definitions:
       invoice_number:
         type: string
       irn:
+        type: string
+      issue_date:
         type: string
       metadata:
         items:
@@ -1828,9 +2430,17 @@ definitions:
         type: string
       status_text:
         type: string
+      tax_amount:
+        type: number
+      total_amount:
+        type: number
     type: object
   entities.MonthlyInvoiceStatsDto:
     properties:
+      currencies:
+        items:
+          $ref: '#/definitions/entities.CurrencyStatsDto'
+        type: array
       failed_invoices:
         example: 20
         type: integer
@@ -1843,6 +2453,8 @@ definitions:
       successful_invoices:
         example: 100
         type: integer
+      total_amount_by_currency:
+        type: object
       total_invoices:
         example: 150
         type: integer
@@ -1893,11 +2505,89 @@ definitions:
         type: boolean
       name:
         type: string
+      reminder_days_before:
+        items:
+          type: integer
+        type: array
       total_invoices:
         type: integer
       updated_at:
         type: string
     type: object
+  entities.SubscriptionReminderLog:
+    properties:
+      aggregator_id:
+        type: string
+      business_id:
+        type: string
+      days_before_expiry:
+        type: integer
+      error_message:
+        type: string
+      id:
+        type: string
+      next_billing_date:
+        type: string
+      recipient_email:
+        type: string
+      recipient_type:
+        description: '"business" or "aggregator"'
+        type: string
+      reminder_number:
+        type: integer
+      sent_at:
+        type: string
+      status:
+        description: '"sent", "failed"'
+        type: string
+      subscription_id:
+        type: string
+    type: object
+  entities.Transaction:
+    properties:
+      aggregator_id:
+        type: string
+      amount:
+        type: number
+      business_id:
+        type: string
+      created_at:
+        type: string
+      currency:
+        type: string
+      error_message:
+        type: string
+      id:
+        type: string
+      plan:
+        type: string
+      plan_id:
+        type: string
+      provider:
+        type: string
+      provider_response_metadata:
+        items:
+          type: integer
+        type: array
+      reference:
+        type: string
+      status:
+        $ref: '#/definitions/entities.TransactionStatus'
+      updated_at:
+        type: string
+    type: object
+  entities.TransactionStatus:
+    enum:
+    - initialized
+    - success
+    - failed
+    - processing
+    type: string
+    x-enum-varnames:
+    - TransactionStatusInitialized
+    - TransactionStatusSuccess
+    - TransactionStatusFailed
+    - TransactionStatusProcessing
   firs_models.AllowanceCharge:
     properties:
       amount:
@@ -2003,19 +2693,6 @@ definitions:
     properties:
       irn:
         type: string
-    type: object
-  firs_models.IRNValidationRequest:
-    properties:
-      business_id:
-        type: string
-      invoice_reference:
-        type: string
-      irn:
-        type: string
-    required:
-    - business_id
-    - invoice_reference
-    - irn
     type: object
   firs_models.InvoiceDeliveryPeriod:
     properties:
@@ -2313,6 +2990,7 @@ definitions:
         - B2C
         - B2B
         - B2G
+        - G2B
         example: B2B
         type: string
       invoice_line:
@@ -2377,6 +3055,7 @@ definitions:
         - PENDING
         - PAID
         - REJECTED
+        - PARTIAL
         example: PENDING
         type: string
       payment_terms_note:
@@ -2499,6 +3178,9 @@ definitions:
       irn:
         example: 123e4567-e89b-12d3-a456-426614174000
         type: string
+      issue_date:
+        example: "2026-01-16"
+        type: string
       metadata:
         items:
           $ref: '#/definitions/invoice.InvoiceStepMetadata'
@@ -2518,6 +3200,12 @@ definitions:
       status_text:
         example: success
         type: string
+      tax_amount:
+        example: 150
+        type: number
+      total_amount:
+        example: 1700.75
+        type: number
     type: object
   invoice.InvoiceStepMetadata:
     properties:
@@ -2554,6 +3242,22 @@ definitions:
       qr_code_bmp_url:
         example: https://res.cloudinary.com/demo/image/upload/v1712345678/invoice-bmp-123.bmp
         type: string
+    type: object
+  invoice.SystemIntegratorResponseDto:
+    properties:
+      data:
+        $ref: '#/definitions/invoice.InvoiceUploadData'
+      error: {}
+      extra: {}
+      message:
+        type: string
+      name:
+        type: string
+      pagination: {}
+      status:
+        type: string
+      status_code:
+        type: integer
     type: object
   invoice.UploadInvoiceResponseDto:
     properties:
@@ -2685,6 +3389,37 @@ definitions:
       data:
         items:
           $ref: '#/definitions/resources.HSNCodesItemDto'
+        type: array
+      error: {}
+      extra: {}
+      message:
+        type: string
+      name:
+        type: string
+      pagination: {}
+      status:
+        type: string
+      status_code:
+        type: integer
+    type: object
+  resources.InvoiceQuantityCodeItemDto:
+    properties:
+      code:
+        example: "10"
+        type: string
+      description:
+        example: 'A unit of count defining the number of groups (group: set of items
+          classified together).'
+        type: string
+      name:
+        example: group
+        type: string
+    type: object
+  resources.InvoiceQuantityCodesResponseDto:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/resources.InvoiceQuantityCodeItemDto'
         type: array
       error: {}
       extra: {}
@@ -2888,53 +3623,6 @@ definitions:
       status_code:
         type: integer
     type: object
-  subscription.CreateSubscriptionPlanDataDto:
-    properties:
-      is_sandbox:
-        example: true
-        type: boolean
-      plan:
-        $ref: '#/definitions/entities.SubscriptionPlan'
-    type: object
-  subscription.CreateSubscriptionPlanDto:
-    properties:
-      amount:
-        example: 0
-        type: number
-      billing_cycle:
-        example: 0
-        type: integer
-      is_sandbox:
-        type: boolean
-      name:
-        example: Example Name
-        type: string
-      total_invoices:
-        example: 0
-        type: integer
-    required:
-    - amount
-    - billing_cycle
-    - is_sandbox
-    - name
-    - total_invoices
-    type: object
-  subscription.CreateSubscriptionPlanResponseDto:
-    properties:
-      data:
-        $ref: '#/definitions/subscription.CreateSubscriptionPlanDataDto'
-      error: {}
-      extra: {}
-      message:
-        type: string
-      name:
-        type: string
-      pagination: {}
-      status:
-        type: string
-      status_code:
-        type: integer
-    type: object
   subscription.SubscriptionPlansResponseDto:
     properties:
       data:
@@ -2965,10 +3653,6 @@ definitions:
     type: object
 info:
   contact: {}
-  description: This is the e-invoicing service API documentation.
-  termsOfService: http://swagger.io/terms/
-  title: Gention E-invoicing Service API
-  version: "1.0"
 paths:
   /admin/aggregators:
     get:
@@ -3053,6 +3737,14 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/admin.AdminAggregatorInfoResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apperror.AppError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/apperror.AppError'
         "500":
           description: Internal Server Error
           schema:
@@ -3289,6 +3981,38 @@ paths:
       tags:
       - Admin Operations
   /admin/businesses/{id}:
+    get:
+      consumes:
+      - application/json
+      description: Returns business details and associated aggregator info for a business.
+      parameters:
+      - description: Business ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/admin.AdminBusinessInfoResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apperror.AppError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/apperror.AppError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apperror.AppError'
+      summary: Business Info
+      tags:
+      - Admin Queries
     put:
       consumes:
       - application/json
@@ -3316,6 +4040,10 @@ paths:
           description: Bad Request
           schema:
             $ref: '#/definitions/apperror.AppError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/apperror.AppError'
         "500":
           description: Internal Server Error
           schema:
@@ -3341,6 +4069,14 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/admin.AdminBusinessAggregatorInfoResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apperror.AppError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/apperror.AppError'
         "500":
           description: Internal Server Error
           schema:
@@ -3381,6 +4117,51 @@ paths:
       summary: List Invoices by Business
       tags:
       - Admin Queries
+  /admin/businesses/invoices/{id}/{invoice_id}:
+    get:
+      consumes:
+      - application/json
+      description: Retrieve the full details of a specific invoice for a given business
+        by business ID and invoice ID, invoice number, or IRN.
+      parameters:
+      - description: Business ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Invoice ID, Invoice Number, or IRN
+        in: path
+        name: invoice_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Invoice details retrieved successfully
+          schema:
+            $ref: '#/definitions/admin.AdminInvoiceDetailResponseDto'
+        "400":
+          description: Bad request
+          schema:
+            $ref: '#/definitions/apperror.AppError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apperror.AppError'
+        "404":
+          description: Invoice or business not found
+          schema:
+            $ref: '#/definitions/apperror.AppError'
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/apperror.AppError'
+      security:
+      - BearerAuth: []
+      summary: Get Specific Invoice of a Business
+      tags:
+      - Admin Invoices
   /admin/businesses/stats{id}:
     get:
       consumes:
@@ -3407,6 +4188,278 @@ paths:
       summary: Business Daily Invoice Stats
       tags:
       - Admin Queries
+  /admin/invoices/download/{id}:
+    get:
+      consumes:
+      - application/json
+      description: Download decrypted invoice as PDF/data by Invoice ID, Invoice Number,
+        or IRN.
+      parameters:
+      - description: Invoice ID, Invoice Number, or IRN
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Force query sandbox environment
+        in: query
+        name: is_sandbox
+        type: boolean
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Invoice downloaded successfully
+          schema:
+            $ref: '#/definitions/admin.AdminDownloadInvoiceResponseDto'
+        "400":
+          description: Bad request
+          schema:
+            $ref: '#/definitions/apperror.AppError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apperror.AppError'
+        "404":
+          description: Invoice not found
+          schema:
+            $ref: '#/definitions/apperror.AppError'
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/apperror.AppError'
+      security:
+      - BearerAuth: []
+      summary: Download Invoice
+      tags:
+      - Admin Invoices
+  /admin/plans:
+    get:
+      consumes:
+      - application/json
+      description: Retrieve all subscription plans with active and total subscriber
+        counts
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Subscription plans retrieved successfully
+          schema:
+            $ref: '#/definitions/admin.AdminPlanListResponseDto'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apperror.AppError'
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/apperror.AppError'
+      security:
+      - BearerAuth: []
+      summary: List Subscription Plans
+      tags:
+      - Admin Subscription Plans
+    post:
+      consumes:
+      - application/json
+      description: Exclusive to Admin. Creates a new subscription plan with pricing,
+        quota, and reminder intervals
+      parameters:
+      - description: Plan creation payload
+        in: body
+        name: data
+        required: true
+        schema:
+          $ref: '#/definitions/admin.AdminCreatePlanDto'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Subscription plan created successfully
+          schema:
+            $ref: '#/definitions/admin.AdminPlanDetailResponseDto'
+        "400":
+          description: Bad request
+          schema:
+            $ref: '#/definitions/apperror.AppError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apperror.AppError'
+        "422":
+          description: Validation error
+          schema:
+            $ref: '#/definitions/entities.Response'
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/apperror.AppError'
+      security:
+      - BearerAuth: []
+      summary: Create Subscription Plan
+      tags:
+      - Admin Subscription Plans
+  /admin/plans/{id}:
+    delete:
+      consumes:
+      - application/json
+      description: Deletes a subscription plan if no active subscriptions are running
+        on it
+      parameters:
+      - description: Plan ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Force delete even if active subscriptions exist
+        in: query
+        name: force
+        type: boolean
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Subscription plan deleted successfully
+          schema:
+            $ref: '#/definitions/entities.Response'
+        "400":
+          description: Cannot delete plan with active subscriptions
+          schema:
+            $ref: '#/definitions/apperror.AppError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apperror.AppError'
+        "404":
+          description: Plan not found
+          schema:
+            $ref: '#/definitions/apperror.AppError'
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/apperror.AppError'
+      security:
+      - BearerAuth: []
+      summary: Delete Subscription Plan
+      tags:
+      - Admin Subscription Plans
+    get:
+      consumes:
+      - application/json
+      description: Retrieve details of a single subscription plan by ID
+      parameters:
+      - description: Plan ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Subscription plan retrieved successfully
+          schema:
+            $ref: '#/definitions/admin.AdminPlanDetailResponseDto'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apperror.AppError'
+        "404":
+          description: Plan not found
+          schema:
+            $ref: '#/definitions/apperror.AppError'
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/apperror.AppError'
+      security:
+      - BearerAuth: []
+      summary: Retrieve Subscription Plan Details
+      tags:
+      - Admin Subscription Plans
+    patch:
+      consumes:
+      - application/json
+      description: Updates plan details (name, amount, quota, cycle, reminder intervals,
+        status)
+      parameters:
+      - description: Plan ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Plan update payload
+        in: body
+        name: data
+        required: true
+        schema:
+          $ref: '#/definitions/admin.AdminUpdatePlanDto'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Subscription plan updated successfully
+          schema:
+            $ref: '#/definitions/admin.AdminPlanDetailResponseDto'
+        "400":
+          description: Bad request
+          schema:
+            $ref: '#/definitions/apperror.AppError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apperror.AppError'
+        "404":
+          description: Plan not found
+          schema:
+            $ref: '#/definitions/apperror.AppError'
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/apperror.AppError'
+      security:
+      - BearerAuth: []
+      summary: Update Subscription Plan
+      tags:
+      - Admin Subscription Plans
+  /admin/plans/status/{id}:
+    patch:
+      consumes:
+      - application/json
+      description: Activates or deactivates a subscription plan
+      parameters:
+      - description: Plan ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Subscription plan status updated successfully
+          schema:
+            $ref: '#/definitions/entities.Response'
+        "400":
+          description: Bad request
+          schema:
+            $ref: '#/definitions/apperror.AppError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apperror.AppError'
+        "404":
+          description: Plan not found
+          schema:
+            $ref: '#/definitions/apperror.AppError'
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/apperror.AppError'
+      security:
+      - BearerAuth: []
+      summary: Toggle Plan Status (Activate/Deactivate)
+      tags:
+      - Admin Subscription Plans
   /admin/roles:
     get:
       consumes:
@@ -3503,6 +4556,184 @@ paths:
       summary: Admin Overview Stats
       tags:
       - Admin Queries
+  /admin/subscriptions:
+    get:
+      consumes:
+      - application/json
+      description: Retrieve a paginated list of subscriptions with status, expiration
+        tracking, business and aggregator details
+      parameters:
+      - default: 1
+        description: Page number
+        in: query
+        name: page
+        type: integer
+      - default: 10
+        description: Items per page
+        in: query
+        name: page_size
+        type: integer
+      - default: all
+        description: 'Filter by status: active, expiring_soon, expired, all'
+        in: query
+        name: status
+        type: string
+      - description: Filter subscriptions expiring within N days
+        in: query
+        name: expiring_days
+        type: integer
+      - description: Search by business name, email, company, aggregator, or plan
+        in: query
+        name: search
+        type: string
+      - description: Filter by business ID
+        in: query
+        name: business_id
+        type: string
+      - description: Filter by aggregator ID
+        in: query
+        name: aggregator_id
+        type: string
+      - description: Filter by plan ID
+        in: query
+        name: plan_id
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Subscriptions retrieved successfully
+          schema:
+            $ref: '#/definitions/admin.AdminSubscriptionListResponseDto'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apperror.AppError'
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/apperror.AppError'
+      security:
+      - BearerAuth: []
+      summary: Retrieve Subscriptions
+      tags:
+      - Admin Subscriptions
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Super Admin only. Records an offline payment (e.g. bank transfer) and activates the business subscription.
+        If the business already has an active subscription, the new cycle is added to the current expiry and unused invoices carry over.
+        The business must be managed by an aggregator. payment_reference must be unique.
+      parameters:
+      - description: Offline payment details
+        in: body
+        name: data
+        required: true
+        schema:
+          $ref: '#/definitions/admin.AdminManualSubscribeDto'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Subscription activated successfully
+          schema:
+            $ref: '#/definitions/admin.AdminManualSubscribeResponseDto'
+        "400":
+          description: Bad request
+          schema:
+            $ref: '#/definitions/apperror.AppError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apperror.AppError'
+        "403":
+          description: 'Forbidden: Super Admin only'
+          schema:
+            $ref: '#/definitions/apperror.AppError'
+        "404":
+          description: Business or plan not found
+          schema:
+            $ref: '#/definitions/apperror.AppError'
+        "409":
+          description: Payment reference already recorded
+          schema:
+            $ref: '#/definitions/apperror.AppError'
+        "422":
+          description: Validation error
+          schema:
+            $ref: '#/definitions/entities.Response'
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/apperror.AppError'
+      security:
+      - BearerAuth: []
+      summary: Manually Subscribe Business (Offline Payment)
+      tags:
+      - Admin Subscriptions
+  /admin/subscriptions/{id}:
+    get:
+      consumes:
+      - application/json
+      description: Retrieve details of a single subscription including reminder logs
+        and transaction history
+      parameters:
+      - description: Subscription ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Subscription retrieved successfully
+          schema:
+            $ref: '#/definitions/admin.AdminSubscriptionDetailResponseDto'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apperror.AppError'
+        "404":
+          description: Subscription not found
+          schema:
+            $ref: '#/definitions/apperror.AppError'
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/apperror.AppError'
+      security:
+      - BearerAuth: []
+      summary: Retrieve Subscription Details
+      tags:
+      - Admin Subscriptions
+  /admin/subscriptions/stats:
+    get:
+      consumes:
+      - application/json
+      description: Retrieve subscription metrics including active, expired, and upcoming
+        expirations in 3, 7, and 14 days
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Subscription stats retrieved successfully
+          schema:
+            $ref: '#/definitions/admin.AdminSubscriptionStatsResponseDto'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apperror.AppError'
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/apperror.AppError'
+      security:
+      - BearerAuth: []
+      summary: Subscription Statistics & Expiration Overview
+      tags:
+      - Admin Subscriptions
   /admin/transactions:
     get:
       consumes:
@@ -4079,6 +5310,7 @@ paths:
   /aggregator/invoices:
     get:
       description: Gets all invoices across all businesses uploaded by this aggregator
+        with optional issue date filtering
       parameters:
       - description: Page number
         in: query
@@ -4088,6 +5320,26 @@ paths:
         in: query
         name: size
         type: integer
+      - description: Filter by specific issue date (YYYY-MM-DD)
+        in: query
+        name: issue_date
+        type: string
+      - description: Filter by start issue date (YYYY-MM-DD)
+        in: query
+        name: start_date
+        type: string
+      - description: Filter by end issue date (YYYY-MM-DD)
+        in: query
+        name: end_date
+        type: string
+      - description: Filter by from issue date (YYYY-MM-DD)
+        in: query
+        name: from_date
+        type: string
+      - description: Filter by to issue date (YYYY-MM-DD)
+        in: query
+        name: to_date
+        type: string
       produces:
       - application/json
       responses:
@@ -4110,7 +5362,8 @@ paths:
       - Aggregator Portal
   /aggregator/invoices/{id}:
     get:
-      description: Gets invoices uploaded by aggregator for a specific business
+      description: Gets invoices uploaded by aggregator for a specific business with
+        optional issue date filtering
       parameters:
       - description: Business ID
         in: path
@@ -4125,6 +5378,26 @@ paths:
         in: query
         name: size
         type: integer
+      - description: Filter by specific issue date (YYYY-MM-DD)
+        in: query
+        name: issue_date
+        type: string
+      - description: Filter by start issue date (YYYY-MM-DD)
+        in: query
+        name: start_date
+        type: string
+      - description: Filter by end issue date (YYYY-MM-DD)
+        in: query
+        name: end_date
+        type: string
+      - description: Filter by from issue date (YYYY-MM-DD)
+        in: query
+        name: from_date
+        type: string
+      - description: Filter by to issue date (YYYY-MM-DD)
+        in: query
+        name: to_date
+        type: string
       produces:
       - application/json
       responses:
@@ -4508,6 +5781,7 @@ paths:
       summary: Login
       tags:
       - Auth
+      x-external: true
   /auth/logout:
     get:
       consumes:
@@ -4888,6 +6162,31 @@ paths:
       summary: Send Invitation By Email
       tags:
       - Business Aggregator Portal
+  /business/all:
+    get:
+      consumes:
+      - application/json
+      description: Retrieve an unpaginated list of all businesses with id, business_name,
+        and business_id
+      parameters:
+      - description: Query sandbox database
+        in: query
+        name: is_sandbox
+        type: boolean
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Businesses retrieved successfully
+          schema:
+            $ref: '#/definitions/business.BusinessSimpleListResponseDto'
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/apperror.AppError'
+      summary: Get All Businesses (Simple & Unauthenticated)
+      tags:
+      - Business
   /business/crypto-keys:
     post:
       consumes:
@@ -4922,6 +6221,72 @@ paths:
       security:
       - BearerAuth: []
       summary: Upload Business IRN Signing Keys
+      tags:
+      - Business
+  /business/notification-preferences:
+    get:
+      consumes:
+      - application/json
+      description: Retrieve the email notification preferences for the authenticated
+        business
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Notification preferences retrieved successfully
+          schema:
+            $ref: '#/definitions/business.NotificationPreferenceResponseDto'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/entities.Response'
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/entities.Response'
+      security:
+      - BearerAuth: []
+      summary: Get Business Notification Preferences
+      tags:
+      - Business
+    patch:
+      consumes:
+      - application/json
+      description: Configure email notification preferences for the authenticated
+        business
+      parameters:
+      - description: Notification preferences payload
+        in: body
+        name: data
+        required: true
+        schema:
+          $ref: '#/definitions/business.UpdateNotificationPreferenceDto'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Notification preferences updated successfully
+          schema:
+            $ref: '#/definitions/business.NotificationPreferenceResponseDto'
+        "400":
+          description: Bad request
+          schema:
+            $ref: '#/definitions/entities.Response'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/entities.Response'
+        "422":
+          description: Validation failed
+          schema:
+            $ref: '#/definitions/entities.Response'
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/entities.Response'
+      security:
+      - BearerAuth: []
+      summary: Update Business Notification Preferences
       tags:
       - Business
   /entity:
@@ -5153,7 +6518,8 @@ paths:
       - Health
   /invoice:
     get:
-      description: Fetch all invoices for the authenticated user/business
+      description: Fetch all invoices for the authenticated user/business with optional
+        issue date filtering
       parameters:
       - description: Page number
         in: query
@@ -5163,6 +6529,26 @@ paths:
         in: query
         name: size
         type: integer
+      - description: Filter by specific issue date (YYYY-MM-DD)
+        in: query
+        name: issue_date
+        type: string
+      - description: Filter by start issue date (YYYY-MM-DD)
+        in: query
+        name: start_date
+        type: string
+      - description: Filter by end issue date (YYYY-MM-DD)
+        in: query
+        name: end_date
+        type: string
+      - description: Filter by from issue date (YYYY-MM-DD)
+        in: query
+        name: from_date
+        type: string
+      - description: Filter by to issue date (YYYY-MM-DD)
+        in: query
+        name: to_date
+        type: string
       produces:
       - application/json
       responses:
@@ -5183,10 +6569,12 @@ paths:
       summary: Get All Invoices
       tags:
       - Invoice
+      x-external: true
     post:
       consumes:
       - application/json
-      description: Upload a new invoice
+      description: Submit an invoice payload to generate/sign the IRN, validate with
+        NRS, and process for transmission
       parameters:
       - description: Invoice Upload Request
         in: body
@@ -5215,9 +6603,10 @@ paths:
             $ref: '#/definitions/entities.Response'
       security:
       - BearerAuth: []
-      summary: Upload Invoice
+      summary: Submit and Process Invoice
       tags:
       - Invoice
+      x-external: true
   /invoice/{invoice_id}:
     delete:
       description: Delete a specific invoice by ID
@@ -5248,7 +6637,7 @@ paths:
       tags:
       - Invoice
     get:
-      description: Fetch details of a specific invoice by ID
+      description: Fetch invoice details by its ID for the authenticated user/business
       parameters:
       - description: Invoice ID
         in: path
@@ -5275,10 +6664,11 @@ paths:
       summary: Get Invoice Details
       tags:
       - Invoice
+      x-external: true
     put:
       consumes:
       - application/json
-      description: Modify an existing invoice
+      description: Modify an existing invoice payload
       parameters:
       - description: Invoice ID
         in: path
@@ -5315,6 +6705,7 @@ paths:
       summary: Modify Invoice
       tags:
       - Invoice
+      x-external: true
   /invoice/bulk-upload:
     get:
       consumes:
@@ -5497,7 +6888,7 @@ paths:
       - Internal Invoice
   /invoice/download/{irn}:
     get:
-      description: Download an invoice
+      description: Download invoice as PDF
       parameters:
       - description: IRN
         in: path
@@ -5520,11 +6911,12 @@ paths:
       summary: Download Invoice
       tags:
       - Invoice
+      x-external: true
   /invoice/generate-irn:
     post:
       consumes:
       - application/json
-      description: Generate an IRN for an invoice
+      description: Generate IRN for an invoice
       parameters:
       - description: Generate IRN Request
         in: body
@@ -5552,11 +6944,12 @@ paths:
       summary: Generate IRN
       tags:
       - Invoice
+      x-external: true
   /invoice/sign:
     post:
       consumes:
       - application/json
-      description: Sign an Invoice
+      description: Sign invoice directly
       parameters:
       - description: Sign Invoice Request
         in: body
@@ -5584,11 +6977,12 @@ paths:
       summary: Sign Invoice
       tags:
       - Invoice
+      x-external: true
   /invoice/sign-irn:
     post:
       consumes:
       - application/json
-      description: Sign an IRN
+      description: Sign IRN request data
       parameters:
       - description: Sign IRN Request
         in: body
@@ -5616,6 +7010,7 @@ paths:
       summary: Sign IRN
       tags:
       - Invoice
+      x-external: true
   /invoice/stats:
     get:
       description: Get statistics for invoices
@@ -5639,6 +7034,44 @@ paths:
       summary: Get Invoice Stats
       tags:
       - Invoice
+  /invoice/system-integrator:
+    post:
+      consumes:
+      - application/json
+      description: Prepares an invoice, generates and signs the IRN, and returns the
+        QR code without validating or transmitting to FIRS.
+      parameters:
+      - description: System Integrator Invoice Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/firs_models.UploadInvoiceRequestDto'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/invoice.SystemIntegratorResponseDto'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/entities.Response'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/entities.Response'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/entities.Response'
+      security:
+      - BearerAuth: []
+      summary: System Integrator Invoice Upload
+      tags:
+      - Invoice
+      x-external: true
   /invoice/transmit/{irn}:
     post:
       description: Transmit an invoice by IRN
@@ -5815,7 +7248,7 @@ paths:
     patch:
       consumes:
       - application/json
-      description: Bulk update multiple invoices
+      description: Update multiple invoices at once
       parameters:
       - description: Bulk Update Request
         in: body
@@ -5843,11 +7276,12 @@ paths:
       summary: Bulk Update Invoices
       tags:
       - Invoice
+      x-external: true
   /invoice/update/{irn}:
     patch:
       consumes:
       - application/json
-      description: Update an invoice by its IRN
+      description: Update existing invoice using IRN
       parameters:
       - description: IRN
         in: path
@@ -5880,6 +7314,7 @@ paths:
       summary: Update Invoice by IRN
       tags:
       - Invoice
+      x-external: true
   /invoice/validate:
     post:
       consumes:
@@ -5912,18 +7347,19 @@ paths:
       summary: Validate Invoice
       tags:
       - Invoice
+      x-external: true
   /invoice/validate-irn:
     post:
       consumes:
       - application/json
-      description: Validates an Invoice Reference Number (IRN)
+      description: Validate IRN for invoice data
       parameters:
-      - description: IRN Validation Request
+      - description: Invoice Request
         in: body
         name: request
         required: true
         schema:
-          $ref: '#/definitions/firs_models.IRNValidationRequest'
+          $ref: '#/definitions/firs_models.UploadInvoiceRequestDto'
       produces:
       - application/json
       responses:
@@ -5944,6 +7380,7 @@ paths:
       summary: Validate IRN
       tags:
       - Invoice
+      x-external: true
   /resources/countries:
     get:
       consumes:
@@ -5965,6 +7402,7 @@ paths:
       summary: Retrieve Countries
       tags:
       - Resources
+      x-external: true
   /resources/currencies:
     get:
       consumes:
@@ -5986,6 +7424,7 @@ paths:
       summary: Retrieve Currencies
       tags:
       - Resources
+      x-external: true
   /resources/hsn-codes:
     get:
       consumes:
@@ -6007,6 +7446,29 @@ paths:
       summary: Retrieve HSN Codes
       tags:
       - Resources
+      x-external: true
+  /resources/invoice-quantity:
+    get:
+      consumes:
+      - application/json
+      description: Retrieve a list of all invoice quantity codes
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Fetched successfully
+          schema:
+            $ref: '#/definitions/resources.InvoiceQuantityCodesResponseDto'
+        "400":
+          description: Bad request
+          schema:
+            $ref: '#/definitions/apperror.AppError'
+      security:
+      - BearerAuth: []
+      summary: Retrieve Invoice Quantity Codes
+      tags:
+      - Resources
+      x-external: true
   /resources/invoice-types:
     get:
       consumes:
@@ -6028,6 +7490,7 @@ paths:
       summary: Retrieve Invoice Types
       tags:
       - Resources
+      x-external: true
   /resources/lgas:
     get:
       consumes:
@@ -6049,6 +7512,7 @@ paths:
       summary: Retrieve LGAs
       tags:
       - Resources
+      x-external: true
   /resources/payment-means:
     get:
       consumes:
@@ -6070,6 +7534,7 @@ paths:
       summary: Retrieve Payment Means
       tags:
       - Resources
+      x-external: true
   /resources/service-codes:
     get:
       consumes:
@@ -6091,6 +7556,7 @@ paths:
       summary: Retrieve Service Codes
       tags:
       - Resources
+      x-external: true
   /resources/states:
     get:
       consumes:
@@ -6112,6 +7578,7 @@ paths:
       summary: Retrieve States
       tags:
       - Resources
+      x-external: true
   /resources/tax-categories:
     get:
       consumes:
@@ -6133,6 +7600,7 @@ paths:
       summary: Retrieve Tax Categories
       tags:
       - Resources
+      x-external: true
   /subscription/plans:
     get:
       consumes:
@@ -6164,39 +7632,6 @@ paths:
           schema:
             $ref: '#/definitions/entities.Response'
       summary: List Subscription Plans
-      tags:
-      - Subscription
-    post:
-      consumes:
-      - application/json
-      description: Creates a subscription plan in the specified environment database
-      parameters:
-      - description: Create plan request payload
-        in: body
-        name: data
-        required: true
-        schema:
-          $ref: '#/definitions/subscription.CreateSubscriptionPlanDto'
-      produces:
-      - application/json
-      responses:
-        "201":
-          description: Plan created successfully
-          schema:
-            $ref: '#/definitions/subscription.CreateSubscriptionPlanResponseDto'
-        "400":
-          description: Bad request
-          schema:
-            $ref: '#/definitions/entities.Response'
-        "422":
-          description: Unprocessable entity
-          schema:
-            $ref: '#/definitions/entities.Response'
-        "500":
-          description: Internal server error
-          schema:
-            $ref: '#/definitions/entities.Response'
-      summary: Create Subscription Plan
       tags:
       - Subscription
   /zoho/auth/access-token:
@@ -6240,10 +7675,4 @@ paths:
       summary: Get Zoho Access Token
       tags:
       - Zoho
-securityDefinitions:
-  BearerAuth:
-    description: Type "Bearer" followed by a space and JWT token.
-    in: header
-    name: Authorization
-    type: apiKey
 swagger: "2.0"

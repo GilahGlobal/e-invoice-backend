@@ -1,6 +1,10 @@
 package business
 
-import "einvoice-access-point/internal/data/entities"
+import (
+	"time"
+
+	"einvoice-access-point/internal/data/entities"
+)
 
 type UpdateBusinessDto struct {
 	Name        *string `json:"name" example:"John Doe" validate:"omitempty,min=2,max=250"`
@@ -9,6 +13,7 @@ type UpdateBusinessDto struct {
 	CompanyName *string `json:"company_name" example:"Acme Inc." validate:"omitempty,max=250"`
 	BusinessID  *string `json:"business_id" example:"123e4567-e89b-12d3-a456-426614174000" validate:"omitempty,uuid"`
 	ServiceID   *string `json:"service_id" example:"6A2BC898" validate:"omitempty"`
+	TIN         *string `json:"tin" example:"12345678-0001" validate:"omitempty,max=20"`
 }
 
 type GetBusinessResponseDto struct {
@@ -47,3 +52,39 @@ type AccountingPlatformConfig struct {
 	HMACSecret string `json:"hmac_secret" example:"hmac-secret-123456789"`
 	APIKey     string `json:"api_key" example:"api-key-123456789"`
 }
+
+type BusinessSimpleDto struct {
+	ID           string  `json:"id" example:"e4b7712b-1461-4ae1-aabd-a591ce653b8a"`
+	BusinessName string  `json:"business_name" example:"Acme Corp"`
+	BusinessID   *string `json:"business_id" example:"4f7ba55f-1c44-4ac4-989e-1d5c3d948c16"`
+}
+
+type BusinessSimpleListResponseDto struct {
+	entities.Response
+	Data []BusinessSimpleDto `json:"data"`
+}
+
+type NotificationPreferenceDto struct {
+	ID                         string    `json:"id" example:"b2c8f0e7-9b6a-4d1e-bd2a-2d0d6f9f93c7"`
+	BusinessID                 string    `json:"business_id" example:"123e4567-e89b-12d3-a456-426614174000"`
+	Email                      string    `json:"email" example:"business@example.com"`
+	InvoiceValidationCompleted bool      `json:"invoice_validation_completed" example:"true"`
+	InvoiceValidationFailed    bool      `json:"invoice_validation_failed" example:"true"`
+	BulkUploadFinished         bool      `json:"bulk_upload_finished" example:"true"`
+	SubscriptionExpiring       bool      `json:"subscription_expiring" example:"true"`
+	CreatedAt                  time.Time `json:"created_at" example:"2026-01-16T12:00:00Z"`
+	UpdatedAt                  time.Time `json:"updated_at" example:"2026-01-16T12:30:00Z"`
+}
+
+type UpdateNotificationPreferenceDto struct {
+	InvoiceValidationCompleted *bool `json:"invoice_validation_completed,omitempty" example:"true"`
+	InvoiceValidationFailed    *bool `json:"invoice_validation_failed,omitempty" example:"true"`
+	BulkUploadFinished         *bool `json:"bulk_upload_finished,omitempty" example:"true"`
+	SubscriptionExpiring       *bool `json:"subscription_expiring,omitempty" example:"true"`
+}
+
+type NotificationPreferenceResponseDto struct {
+	entities.Response
+	Data NotificationPreferenceDto `json:"data"`
+}
+

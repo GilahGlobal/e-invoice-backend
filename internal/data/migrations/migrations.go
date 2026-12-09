@@ -18,8 +18,9 @@ func AuthMigrationModels() []interface{} {
 		&entities.Admin{},
 		&entities.ApiLog{},
 		&entities.BusinessAggregatorHistory{},
+		&entities.NotificationPreference{},
+		&entities.SubscriptionReminderLog{},
 	}
-
 }
 
 func AlterColumnModels() []AlterColumn {
