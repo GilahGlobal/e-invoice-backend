@@ -17,20 +17,15 @@ func AdminRoute(router fiber.Router, version string, container *core.Container) 
 	// Public / Unauthenticated
 	adminGroup.Post("/auth/login", handler.Login)
 
-	// Protected endpoints (Requires SuperAdmin)
-	adminAuthSuper := adminGroup.Group("/auth",
-		middleware.AuthorizeAdmin(container.DB.Postgresql.DB(), container.TestDB.Postgresql.DB(), entities.RoleSuperAdmin),
-		middleware.SelectDatabaseFromClaims(container.DB, container.TestDB),
-	)
-
-	rf := middleware.RequireFrontend()
-	adminAuthSuper.Post("/register", rf, handler.Register)
-
 	// Protected endpoints (Requires Admin or SuperAdmin)
 	adminAuthAll := adminGroup.Group("",
 		middleware.AuthorizeAdmin(container.DB.Postgresql.DB(), container.TestDB.Postgresql.DB(), entities.RoleAdmin, entities.RoleSuperAdmin),
 		middleware.SelectDatabaseFromClaims(container.DB, container.TestDB),
 	)
+
+	rf := middleware.RequireFrontend()
+	adminAuthAll.Post("/auth/register", middleware.RequireAdminRoles(entities.RoleSuperAdmin), rf, handler.Register)
+	adminAuthAll.Get("/auth/toggle-mode", rf, handler.ToggleApplicationMode)
 
 	adminAuthAll.Get("/roles", rf, handler.GetRoles)
 	adminAuthAll.Get("/businesses", rf, handler.GetBusinesses)

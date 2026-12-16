@@ -147,6 +147,33 @@ func (h *Handler) Login(c *fiber.Ctx) error {
 	return c.Status(code).JSON(rd)
 }
 
+// @Summary Toggle Admin Application Mode
+// @Description Toggle admin application mode between sandbox and production
+// @Tags Admin Auth
+// @Produce json
+// @Security BearerAuth
+// @Success 200 {object} AdminLoginResponseDto "Application mode switched successfully"
+// @Failure 400 {object} apperror.AppError "Bad request"
+// @Failure 401 {object} apperror.AppError "Unauthorized"
+// @Failure 404 {object} apperror.AppError "Admin not found in target environment"
+// @Failure 500 {object} apperror.AppError "Internal server error"
+// @Router /admin/auth/toggle-mode [get]
+func (h *Handler) ToggleApplicationMode(c *fiber.Ctx) error {
+	adminDetails, err := middleware.GetAdminDetails(c)
+	if err != nil {
+		return apperror.New(fiber.StatusUnauthorized, "error", "unable to get admin claims", err, nil)
+	}
+
+	respData, code, err := h.svc.ToggleApplicationMode(adminDetails.Email, adminDetails.IsSandbox)
+	if err != nil {
+		return apperror.New(code, "error", err.Error(), err, nil)
+	}
+
+	h.logger.Info("admin application mode switched successfully")
+	rd := utility.BuildSuccessResponse(fiber.StatusOK, "application mode switched successfully", respData)
+	return c.Status(code).JSON(rd)
+}
+
 func getPagination(c *fiber.Ctx) (int, int) {
 	page, _ := strconv.Atoi(c.Query("page", "1"))
 	size, _ := strconv.Atoi(c.Query("size", "20"))

@@ -10,7 +10,7 @@ import (
 type AdminLoginRequestDto struct {
 	Email     string `json:"email" validate:"required,email" example:"admin@example.com"`
 	Password  string `json:"password" validate:"required" example:"password123"`
-	IsSandbox bool   `json:"is_sandbox" validate:"required" example:"false"`
+	IsSandbox bool   `json:"is_sandbox" default:"true" validate:"omitempty" example:"false"`
 }
 
 type AdminRegisterDto struct {
@@ -21,11 +21,12 @@ type AdminRegisterDto struct {
 }
 
 type AdminResponse struct {
-	ID     string `json:"id" example:"123e4567-e89b-12d3-a456-426614174000"`
-	Name   string `json:"name" example:"Super Admin"`
-	Email  string `json:"email" example:"admin@example.com"`
-	RoleID string `json:"role_id" example:"123e4567-e89b-12d3-a456-426614174000"`
-	Role   string `json:"role" example:"superadmin"`
+	ID        string `json:"id" example:"123e4567-e89b-12d3-a456-426614174000"`
+	Name      string `json:"name" example:"Super Admin"`
+	Email     string `json:"email" example:"admin@example.com"`
+	RoleID    string `json:"role_id" example:"123e4567-e89b-12d3-a456-426614174000"`
+	Role      string `json:"role" example:"superadmin"`
+	IsSandbox bool   `json:"is_sandbox" example:"true"`
 }
 
 type AdminLoginResponseDto struct {

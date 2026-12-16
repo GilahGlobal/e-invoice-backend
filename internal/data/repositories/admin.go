@@ -5,6 +5,7 @@ import (
 	"einvoice-access-point/internal/data/entities"
 	"errors"
 
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
@@ -29,6 +30,14 @@ func (r *AdminRepository) GetAdminByEmail(db database.DatabaseManager, email str
 	}
 	if nilErr != nil {
 		return nil, nilErr
+	}
+	return &admin, nil
+}
+
+func (r *AdminRepository) GetAdminByEmailWithRole(db database.DatabaseManager, email string) (*entities.Admin, error) {
+	var admin entities.Admin
+	if err := db.DB().Preload("Role").Where("email = ?", email).First(&admin).Error; err != nil {
+		return nil, err
 	}
 	return &admin, nil
 }
@@ -61,6 +70,22 @@ func (r *AdminRepository) GetAllRoles(db database.DatabaseManager) ([]entities.R
 		return nil, err
 	}
 	return roles, nil
+}
+
+func (r *AdminRepository) GetRoleByID(db database.DatabaseManager, roleID uuid.UUID) (*entities.Role, error) {
+	var role entities.Role
+	if err := db.DB().Where("id = ?", roleID).First(&role).Error; err != nil {
+		return nil, err
+	}
+	return &role, nil
+}
+
+func (r *AdminRepository) GetRoleByName(db database.DatabaseManager, name string) (*entities.Role, error) {
+	var role entities.Role
+	if err := db.DB().Where("name = ?", name).First(&role).Error; err != nil {
+		return nil, err
+	}
+	return &role, nil
 }
 
 type AdminOverviewStatsResult struct {
