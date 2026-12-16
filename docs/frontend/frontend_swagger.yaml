@@ -472,6 +472,7 @@ definitions:
         example: admin@example.com
         type: string
       is_sandbox:
+        default: true
         example: false
         type: boolean
       password:
@@ -479,7 +480,6 @@ definitions:
         type: string
     required:
     - email
-    - is_sandbox
     - password
     type: object
   admin.AdminLoginResponseDto:
@@ -680,6 +680,9 @@ definitions:
       id:
         example: 123e4567-e89b-12d3-a456-426614174000
         type: string
+      is_sandbox:
+        example: true
+        type: boolean
       name:
         example: Super Admin
         type: string
@@ -3985,6 +3988,37 @@ paths:
       security:
       - BearerAuth: []
       summary: Register Admin
+      tags:
+      - Admin Auth
+  /admin/auth/toggle-mode:
+    get:
+      description: Toggle admin application mode between sandbox and production
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Application mode switched successfully
+          schema:
+            $ref: '#/definitions/admin.AdminLoginResponseDto'
+        "400":
+          description: Bad request
+          schema:
+            $ref: '#/definitions/apperror.AppError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apperror.AppError'
+        "404":
+          description: Admin not found in target environment
+          schema:
+            $ref: '#/definitions/apperror.AppError'
+        "500":
+          description: Internal server error
+          schema:
+            $ref: '#/definitions/apperror.AppError'
+      security:
+      - BearerAuth: []
+      summary: Toggle Admin Application Mode
       tags:
       - Admin Auth
   /admin/businesses:

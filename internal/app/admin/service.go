@@ -115,12 +115,32 @@ func parsePaymentDate(raw string) (time.Time, error) {
 }
 
 func (s *Service) RegisterAdmin(req AdminRegisterDto, isSandbox bool) (int, error) {
-	db := s.authRepo.GetDB(isSandbox)
+	primaryDB := s.authRepo.GetDB(isSandbox)
+	secondaryDB := s.authRepo.GetDB(!isSandbox)
 
-	email := strings.ToLower(req.Email)
-	existingAdmin, _ := s.adminRepo.GetAdminByEmail(db, email)
-	if existingAdmin != nil {
-		return http.StatusBadRequest, errors.New("admin with this email already exists")
+	email := strings.ToLower(strings.TrimSpace(req.Email))
+
+	for _, envDB := range []database.DatabaseManager{primaryDB, secondaryDB} {
+		existingAdmin, err := s.adminRepo.GetAdminByEmail(envDB, email)
+		if err == nil && existingAdmin != nil {
+			return http.StatusBadRequest, errors.New("admin with this email already exists")
+		}
+		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+			return http.StatusInternalServerError, fmt.Errorf("failed to check existing admin: %w", err)
+		}
+	}
+
+	primaryRole, err := s.adminRepo.GetRoleByID(primaryDB, req.RoleID)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return http.StatusBadRequest, errors.New("invalid role_id provided")
+		}
+		return http.StatusInternalServerError, fmt.Errorf("failed to verify role: %w", err)
+	}
+
+	secondaryRole, err := s.adminRepo.GetRoleByName(secondaryDB, primaryRole.Name)
+	if err != nil {
+		return http.StatusInternalServerError, fmt.Errorf("failed to resolve role %q in target environment: %w", primaryRole.Name, err)
 	}
 
 	passwordHash, err := utility.HashPassword(req.Password)
@@ -128,25 +148,28 @@ func (s *Service) RegisterAdmin(req AdminRegisterDto, isSandbox bool) (int, erro
 		return http.StatusInternalServerError, fmt.Errorf("failed to hash password: %w", err)
 	}
 
-	var roleCount int64
-	if err := db.DB().Model(&entities.Role{}).Where("id = ?", req.RoleID).Count(&roleCount).Error; err != nil {
-		return http.StatusInternalServerError, fmt.Errorf("failed to verify role: %w", err)
-	}
-	if roleCount == 0 {
-		return http.StatusBadRequest, errors.New("invalid role_id provided")
-	}
-
-	admin := entities.Admin{
+	primaryAdmin := entities.Admin{
 		ID:       utility.GenerateUUID(),
 		Name:     req.Name,
 		Email:    email,
 		Password: passwordHash,
-		RoleID:   req.RoleID,
+		RoleID:   primaryRole.ID,
 	}
 
-	err = s.adminRepo.CreateAdmin(&admin, db)
-	if err != nil {
+	if err := s.adminRepo.CreateAdmin(&primaryAdmin, primaryDB); err != nil {
 		return http.StatusInternalServerError, fmt.Errorf("failed to create admin: %w", err)
+	}
+
+	secondaryAdmin := entities.Admin{
+		ID:       utility.GenerateUUID(),
+		Name:     req.Name,
+		Email:    email,
+		Password: passwordHash,
+		RoleID:   secondaryRole.ID,
+	}
+
+	if err := s.adminRepo.CreateAdmin(&secondaryAdmin, secondaryDB); err != nil {
+		return http.StatusInternalServerError, fmt.Errorf("failed to create admin in target environment: %w", err)
 	}
 
 	go resend_email.SendAdminCreatedEmail(email, req.Password)
@@ -162,23 +185,52 @@ func (s *Service) GetRoles(db database.DatabaseManager) ([]entities.Role, error)
 	return roles, nil
 }
 
-func (s *Service) LoginAdmin(req AdminLoginRequestDto, isSandbox bool) (map[string]interface{}, int, error) {
-	db := s.authRepo.GetDB(isSandbox)
-
-	email := strings.ToLower(req.Email)
-	admin, err := s.adminRepo.GetAdminByEmail(db, email)
-	if err != nil || admin == nil {
-		return nil, http.StatusBadRequest, errors.New("invalid credentials")
+func (s *Service) SynchronizeAdminAcrossEnvironments(email string, sourceIsSandbox, targetIsSandbox bool) error {
+	if sourceIsSandbox == targetIsSandbox {
+		return nil
 	}
 
-	if !utility.CompareHash(req.Password, admin.Password) {
-		return nil, http.StatusBadRequest, errors.New("invalid credentials")
+	email = strings.ToLower(strings.TrimSpace(email))
+	sourceDB := s.authRepo.GetDB(sourceIsSandbox)
+	targetDB := s.authRepo.GetDB(targetIsSandbox)
+
+	existingTarget, err := s.adminRepo.GetAdminByEmail(targetDB, email)
+	if err == nil && existingTarget != nil {
+		return nil
+	}
+	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		return fmt.Errorf("failed to check admin in target environment: %w", err)
 	}
 
-	if err := db.DB().Preload("Role").Where("id = ?", admin.ID).First(&admin).Error; err != nil {
-		return nil, http.StatusInternalServerError, fmt.Errorf("failed to load admin role: %w", err)
+	sourceAdmin, err := s.adminRepo.GetAdminByEmailWithRole(sourceDB, email)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil
+		}
+		return fmt.Errorf("failed to fetch admin from source environment: %w", err)
 	}
 
+	targetRole, err := s.adminRepo.GetRoleByName(targetDB, sourceAdmin.Role.Name)
+	if err != nil {
+		return fmt.Errorf("failed to resolve role %q in target environment: %w", sourceAdmin.Role.Name, err)
+	}
+
+	targetAdmin := entities.Admin{
+		ID:       utility.GenerateUUID(),
+		Name:     sourceAdmin.Name,
+		Email:    sourceAdmin.Email,
+		Password: sourceAdmin.Password,
+		RoleID:   targetRole.ID,
+	}
+
+	if err := s.adminRepo.CreateAdmin(&targetAdmin, targetDB); err != nil {
+		return fmt.Errorf("failed to sync admin to target environment: %w", err)
+	}
+
+	return nil
+}
+
+func (s *Service) issueAdminSession(admin *entities.Admin, isSandbox bool) (map[string]interface{}, int, error) {
 	tokenData, err := middleware.CreateAdminToken(*admin, isSandbox)
 	if err != nil {
 		return nil, http.StatusInternalServerError, fmt.Errorf("failed to create token: %w", err)
@@ -190,23 +242,66 @@ func (s *Service) LoginAdmin(req AdminLoginRequestDto, isSandbox bool) (map[stri
 	}
 
 	accessToken := entities.AccessToken{ID: tokenData.AccessUuid, OwnerID: admin.ID}
-	err = s.authRepo.CreateAccessToken(&accessToken, isSandbox, tokens)
-	if err != nil {
+	if err := s.authRepo.CreateAccessToken(&accessToken, isSandbox, tokens); err != nil {
 		return nil, http.StatusInternalServerError, fmt.Errorf("failed to save token session: %w", err)
 	}
 
 	responseData := map[string]interface{}{
 		"data": AdminResponse{
-			ID:     admin.ID,
-			Name:   admin.Name,
-			Email:  admin.Email,
-			RoleID: admin.RoleID.String(),
-			Role:   admin.Role.Name,
+			ID:        admin.ID,
+			Name:      admin.Name,
+			Email:     admin.Email,
+			RoleID:    admin.RoleID.String(),
+			Role:      admin.Role.Name,
+			IsSandbox: isSandbox,
 		},
 		"access_token": tokenData.AccessToken,
 	}
 
 	return responseData, http.StatusOK, nil
+}
+
+func (s *Service) LoginAdmin(req AdminLoginRequestDto, isSandbox bool) (map[string]interface{}, int, error) {
+	email := strings.ToLower(strings.TrimSpace(req.Email))
+
+	if err := s.SynchronizeAdminAcrossEnvironments(email, !isSandbox, isSandbox); err != nil {
+		return nil, http.StatusInternalServerError, fmt.Errorf("failed to synchronize admin account: %w", err)
+	}
+
+	db := s.authRepo.GetDB(isSandbox)
+	admin, err := s.adminRepo.GetAdminByEmailWithRole(db, email)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, http.StatusBadRequest, errors.New("invalid credentials")
+		}
+		return nil, http.StatusInternalServerError, fmt.Errorf("unable to fetch admin: %w", err)
+	}
+
+	if !utility.CompareHash(req.Password, admin.Password) {
+		return nil, http.StatusBadRequest, errors.New("invalid credentials")
+	}
+
+	return s.issueAdminSession(admin, isSandbox)
+}
+
+func (s *Service) ToggleApplicationMode(email string, currentIsSandbox bool) (map[string]interface{}, int, error) {
+	email = strings.ToLower(strings.TrimSpace(email))
+	targetIsSandbox := !currentIsSandbox
+
+	if err := s.SynchronizeAdminAcrossEnvironments(email, currentIsSandbox, targetIsSandbox); err != nil {
+		return nil, http.StatusInternalServerError, fmt.Errorf("failed to synchronize admin account: %w", err)
+	}
+
+	targetDB := s.authRepo.GetDB(targetIsSandbox)
+	admin, err := s.adminRepo.GetAdminByEmailWithRole(targetDB, email)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, http.StatusNotFound, errors.New("admin account not found in target environment")
+		}
+		return nil, http.StatusInternalServerError, fmt.Errorf("unable to fetch admin: %w", err)
+	}
+
+	return s.issueAdminSession(admin, targetIsSandbox)
 }
 
 func mapBusinessesToDto(businesses []repositories.AdminBusinessQueryResult) []AdminBusinessResponseDto {

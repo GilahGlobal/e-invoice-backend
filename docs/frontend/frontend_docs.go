@@ -413,6 +413,55 @@ const docTemplatefrontend = `{
                 }
             }
         },
+        "/admin/auth/toggle-mode": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Toggle admin application mode between sandbox and production",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Auth"
+                ],
+                "summary": "Toggle Admin Application Mode",
+                "responses": {
+                    "200": {
+                        "description": "Application mode switched successfully",
+                        "schema": {
+                            "$ref": "#/definitions/admin.AdminLoginResponseDto"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad request",
+                        "schema": {
+                            "$ref": "#/definitions/apperror.AppError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/apperror.AppError"
+                        }
+                    },
+                    "404": {
+                        "description": "Admin not found in target environment",
+                        "schema": {
+                            "$ref": "#/definitions/apperror.AppError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "schema": {
+                            "$ref": "#/definitions/apperror.AppError"
+                        }
+                    }
+                }
+            }
+        },
         "/admin/businesses": {
             "get": {
                 "description": "Returns a paginated list of all businesses in the system.",
@@ -7000,7 +7049,6 @@ const docTemplatefrontend = `{
             "type": "object",
             "required": [
                 "email",
-                "is_sandbox",
                 "password"
             ],
             "properties": {
@@ -7010,6 +7058,7 @@ const docTemplatefrontend = `{
                 },
                 "is_sandbox": {
                     "type": "boolean",
+                    "default": true,
                     "example": false
                 },
                 "password": {
@@ -7291,6 +7340,10 @@ const docTemplatefrontend = `{
                 "id": {
                     "type": "string",
                     "example": "123e4567-e89b-12d3-a456-426614174000"
+                },
+                "is_sandbox": {
+                    "type": "boolean",
+                    "example": true
                 },
                 "name": {
                     "type": "string",
